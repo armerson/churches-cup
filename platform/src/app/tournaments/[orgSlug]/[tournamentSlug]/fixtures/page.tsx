@@ -58,6 +58,7 @@ async function FixturesContent({ params }: Props) {
                   <th className="px-1 text-center">L</th>
                   <th className="px-1 text-center">GF</th>
                   <th className="px-1 text-center">GA</th>
+                  <th className="px-1 text-center">GD</th>
                   <th className="px-1 text-center">Pts</th>
                 </tr>
               </thead>
@@ -71,6 +72,9 @@ async function FixturesContent({ params }: Props) {
                     <td className="px-1 text-center">{row.lost}</td>
                     <td className="px-1 text-center">{row.goalsFor}</td>
                     <td className="px-1 text-center">{row.goalsAgainst}</td>
+                    <td className="px-1 text-center">
+                      {row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}
+                    </td>
                     <td className="px-1 text-center font-medium">{row.points}</td>
                   </tr>
                 ))}

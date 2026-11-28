@@ -99,8 +99,30 @@ export type StandingsRow = {
   lost: number;
   goalsFor: number;
   goalsAgainst: number;
+  goalDifference: number;
   points: number;
 };
+
+// Aggregate goal difference from teamA's perspective across every
+// confirmed meeting between exactly these two teams within the given
+// fixture list (normally just one, for a single round-robin leg — summed
+// in case a format ever has more). Positive means teamA is ahead on
+// head-to-head.
+function headToHeadGoalDifference(
+  fixtures: FixtureWithTeams[],
+  teamA: string,
+  teamB: string,
+): number {
+  let gd = 0;
+  for (const f of fixtures) {
+    if (!f.score || f.score.status !== "confirmed") continue;
+    const { score1, score2 } = f.score;
+    if (score1 == null || score2 == null) continue;
+    if (f.team1Name === teamA && f.team2Name === teamB) gd += score1 - score2;
+    else if (f.team1Name === teamB && f.team2Name === teamA) gd += score2 - score1;
+  }
+  return gd;
+}
 
 // Standings are computed on read from confirmed scores, not stored —
 // same approach as churches-cup's calcStandings, now driven by real
@@ -127,6 +149,7 @@ export function calculateStandings(
         lost: 0,
         goalsFor: 0,
         goalsAgainst: 0,
+        goalDifference: 0,
         points: 0,
       };
       table.set(name, row);
@@ -167,7 +190,23 @@ export function calculateStandings(
     }
   }
 
-  return [...table.values()].sort(
-    (a, b) => b.points - a.points || b.goalsFor - b.goalsAgainst - (a.goalsFor - a.goalsAgainst),
-  );
+  for (const row of table.values()) {
+    row.goalDifference = row.goalsFor - row.goalsAgainst;
+  }
+
+  // Tie-break order: points, then goal difference, then goals for, then
+  // head-to-head goal difference between the two tied teams. If still
+  // level after all of that, there's no further automatic decider here —
+  // a real penalty shootout to separate group-stage teams isn't something
+  // this system can run on its own (there's no fixture to attach it to);
+  // that's a manual judgment call for whoever's running the tournament on
+  // the day, same as it would be in the old app.
+  return [...table.values()].sort((a, b) => {
+    if (b.points !== a.points) return b.points - a.points;
+    if (b.goalDifference !== a.goalDifference) return b.goalDifference - a.goalDifference;
+    if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
+    const h2h = headToHeadGoalDifference(relevant, a.teamName, b.teamName);
+    if (h2h !== 0) return -h2h;
+    return 0;
+  });
 }
