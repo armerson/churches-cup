@@ -12,6 +12,9 @@ export type FixtureScore = {
 
 export type FixtureWithTeams = {
   id: string;
+  competitionId: string | null;
+  competitionName: string;
+  bracketMatchId: number | null;
   round: string | null;
   groupLabel: string | null;
   team1Name: string;
@@ -43,7 +46,8 @@ export async function getFixtures(
   const { data, error } = await supabase
     .from("fixtures")
     .select(
-      `id, round, group_label, bracket_match_id,
+      `id, competition_id, round, group_label, bracket_match_id,
+       competition:competitions(name),
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
        scores(score1, score2, status, submitted_by, dispute_note)`,
@@ -61,9 +65,13 @@ export async function getFixtures(
       const team1Info = Array.isArray(team1?.team) ? team1.team[0] : team1?.team;
       const team2Info = Array.isArray(team2?.team) ? team2.team[0] : team2?.team;
       const scoreRow = Array.isArray(row.scores) ? row.scores[0] : row.scores;
+      const competition = Array.isArray(row.competition) ? row.competition[0] : row.competition;
 
       return {
         id: row.id,
+        competitionId: row.competition_id,
+        competitionName: competition?.name ?? "Knockout",
+        bracketMatchId: row.bracket_match_id,
         round: row.round,
         groupLabel: row.group_label,
         team1Name: team1Info?.name ?? "TBD",
