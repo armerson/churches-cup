@@ -26,23 +26,69 @@ export function allGroupsComplete(fixtures: FixtureWithTeams[]): boolean {
   );
 }
 
+export type GroupedEntrant = { registrationId: string; groupLabel: string };
+
+function entrantsAtPosition(fixtures: FixtureWithTeams[], position: number): GroupedEntrant[] {
+  const entrants: GroupedEntrant[] = [];
+  for (const { groupLabel, rows } of calculateStandingsByGroup(fixtures)) {
+    const row = rows[position - 1];
+    if (row?.registrationId) entrants.push({ registrationId: row.registrationId, groupLabel });
+  }
+  return entrants;
+}
+
 // Registrations finishing at group positions [positionStart, positionEnd]
 // (1-indexed, inclusive) across every group — e.g. (1, 2) for "top 2 per
-// group" feeds Championship, (4, 4) for "bottom team" feeds Plate. Caller
-// should check allGroupsComplete() first; a group whose table hasn't
-// reached `positionEnd` rows yet simply contributes nothing here.
+// group" feeds Championship, (4, 4) for "bottom team" feeds Plate.
+// Ordered POSITION-major (every group's 1st-place finisher, then every
+// group's 2nd-place finisher, ...), not group-major — natural bracket
+// seeding pairs adjacent seeding-array entries in round 1 (verified when
+// the bracket generator was built), so group-major order
+// ([groupA pos1, groupA pos2, groupB pos1, ...]) would pair a group's OWN
+// two qualifiers against each other immediately in round 1, which no real
+// tournament wants. Position-major order instead puts all 1st-place
+// finishers in one half of the bracket and all 2nd-place finishers in the
+// other, so a group's own pair can only meet in the final. Caller should
+// check allGroupsComplete() first; a group whose table hasn't reached
+// `positionEnd` rows yet simply contributes nothing here.
 export function getGroupPositionEntrants(
   fixtures: FixtureWithTeams[],
   positionStart: number,
   positionEnd: number,
 ): string[] {
-  const byGroup = calculateStandingsByGroup(fixtures);
-  const entrants: string[] = [];
-  for (const { rows } of byGroup) {
-    for (let pos = positionStart; pos <= positionEnd; pos++) {
-      const row = rows[pos - 1];
-      if (row?.registrationId) entrants.push(row.registrationId);
-    }
+  return getGroupPositionEntrantsWithGroup(fixtures, positionStart, positionEnd).map(
+    (e) => e.registrationId,
+  );
+}
+
+// Same as getGroupPositionEntrants, but keeps each entrant's originating
+// group label — needed by Shield's feeder-pairing (lib/bracket.ts), which
+// has to know which group a 3rd-place team came from to avoid re-pairing
+// it with its own group's 2nd-place team, should that team lose
+// Championship's first round and drop into Shield too.
+export function getGroupPositionEntrantsWithGroup(
+  fixtures: FixtureWithTeams[],
+  positionStart: number,
+  positionEnd: number,
+): GroupedEntrant[] {
+  const entrants: GroupedEntrant[] = [];
+  for (let pos = positionStart; pos <= positionEnd; pos++) {
+    entrants.push(...entrantsAtPosition(fixtures, pos));
   }
   return entrants;
+}
+
+// registrationId -> the group label it played in during the group stage.
+// Used to look up which group a Championship round-1 loser originally
+// came from (the loser itself only knows it lost a Championship match,
+// not which group it finished in), for the same same-group-avoidance
+// reason as above.
+export function buildGroupMembership(fixtures: FixtureWithTeams[]): Map<string, string> {
+  const membership = new Map<string, string>();
+  for (const f of fixtures) {
+    if (!f.groupLabel) continue;
+    if (f.team1RegistrationId) membership.set(f.team1RegistrationId, f.groupLabel);
+    if (f.team2RegistrationId) membership.set(f.team2RegistrationId, f.groupLabel);
+  }
+  return membership;
 }

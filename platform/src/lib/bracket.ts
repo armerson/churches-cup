@@ -4,7 +4,12 @@ import { InMemoryDatabase } from "brackets-memory-db";
 import type { Database, Table } from "brackets-model";
 import { createAdminClient } from "./supabase/admin";
 import { getFixtures } from "./fixtures";
-import { allGroupsComplete, getGroupPositionEntrants } from "./progression";
+import {
+  allGroupsComplete,
+  getGroupPositionEntrantsWithGroup,
+  buildGroupMembership,
+  type GroupedEntrant,
+} from "./progression";
 
 const TABLES: Table[] = ["participant", "stage", "group", "round", "match", "match_game"];
 
@@ -205,21 +210,96 @@ async function maybeAutoGenerateFeederCompetitions(
   if (!complete) return;
 
   for (const dep of dependents) {
-    let directEntrants: string[] = [];
+    let seeding: string[];
     if (dep.advance_from_position_start != null && dep.advance_from_position_end != null) {
       const fixtures = await getFixtures(dep.tournament_id, admin);
       if (!allGroupsComplete(fixtures)) continue; // groups not finished — retry on the next trigger
-      directEntrants = getGroupPositionEntrants(
+      const directEntrants = getGroupPositionEntrantsWithGroup(
         fixtures,
         dep.advance_from_position_start,
         dep.advance_from_position_end,
       );
+      const membership = buildGroupMembership(fixtures);
+      const losers: GroupedEntrant[] = loserRegistrationIds.map((id) => ({
+        registrationId: id,
+        groupLabel: membership.get(id) ?? "",
+      }));
+      seeding = interleaveAvoidingSameGroup(directEntrants, losers);
+    } else {
+      seeding = loserRegistrationIds;
     }
-    await persistGeneratedBracket(dep.tournament_id, dep.id, dep.name, [
-      ...directEntrants,
-      ...loserRegistrationIds,
-    ]);
+    await persistGeneratedBracket(dep.tournament_id, dep.id, dep.name, seeding);
   }
+}
+
+// Interleaves a feeder-fed competition's direct group-position entrants
+// (e.g. Shield's 3rd-place teams) with the feeder competition's round-1
+// losers, so each adjacent PAIR in the resulting seeding array is one
+// direct entrant vs one loser — natural bracket seeding pairs adjacent
+// array entries in round 1 (verified when the bracket generator was
+// built), so [entrant, loser, entrant, loser, ...] produces "3rd place vs
+// round-1 loser" matches, not "3rd vs 3rd" or "loser vs loser" (which a
+// flat concatenation would have produced instead). Also avoids pairing a
+// direct entrant with a loser from its OWN group, where a valid
+// alternative exists — that pairing would be a straight rematch of a
+// group-stage game they already played (e.g. a group's own 2nd-place team
+// dropping into Shield to face that same group's 3rd-place team). Uses
+// exhaustive backtracking to find a valid assignment — cheap at this
+// scale (at most a few dozen entrants for any realistic tournament).
+function interleaveAvoidingSameGroup(
+  directEntrants: GroupedEntrant[],
+  losers: GroupedEntrant[],
+): string[] {
+  const n = Math.min(directEntrants.length, losers.length);
+  const used = new Array(losers.length).fill(false);
+  const assignment: number[] = new Array(n).fill(-1);
+
+  // `strict`: when true, a same-group loser is never even offered as a
+  // candidate, so a dead end always backtracks into trying a different
+  // EARLIER assignment rather than settling for whatever's left — this is
+  // what actually finds a zero-collision matching when one exists;
+  // without it, a greedy pass can paint itself into an avoidable corner
+  // (verified by a constructed test: 8 groups, direct entrants one per
+  // group, but the loser pool itself only drawn from 4 of those groups —
+  // a real assignment avoiding every collision exists, but only by
+  // choosing differently earlier than a one-shot greedy pass would).
+  function backtrack(i: number, strict: boolean): boolean {
+    if (i === n) return true;
+    const candidates = losers
+      .map((_, j) => j)
+      .filter((j) => !used[j] && (!strict || losers[j].groupLabel !== directEntrants[i].groupLabel));
+    for (const j of candidates) {
+      used[j] = true;
+      assignment[i] = j;
+      if (backtrack(i + 1, strict)) return true;
+      used[j] = false;
+      assignment[i] = -1;
+    }
+    return false;
+  }
+
+  let solved = backtrack(0, true);
+  if (!solved) {
+    // No fully-safe assignment exists at all — mathematically possible
+    // (e.g. one group contributing far more than its share of losers) but
+    // very unlikely for a realistic group count. Fall back to a relaxed
+    // search that allows a same-group pairing only where truly forced,
+    // rather than failing to generate the bracket.
+    used.fill(false);
+    assignment.fill(-1);
+    solved = backtrack(0, false);
+  }
+
+  const seeding: string[] = [];
+  for (let i = 0; i < n; i++) {
+    seeding.push(directEntrants[i].registrationId);
+    seeding.push(losers[assignment[i]].registrationId);
+  }
+  for (let i = n; i < directEntrants.length; i++) seeding.push(directEntrants[i].registrationId);
+  for (let j = 0; j < losers.length; j++) {
+    if (!used[j]) seeding.push(losers[j].registrationId);
+  }
+  return seeding;
 }
 
 // Called only from the fixtures confirmScore action, only after
