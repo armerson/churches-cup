@@ -228,11 +228,14 @@ loser-bracket routing subtly wrong.
 
 A knockout match that ends level with no penalty result recorded is
 **not** auto-resolved — `advanceBracket()` refuses to guess a winner and
-leaves the bracket un-advanced rather than silently picking a side.
-**Known gap**: if an admin directly edits a confirmed score afterwards
-(the existing organiser-override path) to add a penalty result, that
-direct edit does not currently re-trigger `advanceBracket()` — the
-bracket stays stuck until something is built to wire that up.
+leaves the bracket un-advanced rather than silently picking a side. If an
+admin directly edits a confirmed score afterwards (the organiser-override
+path, `adminSetScore` in `fixtures/actions.ts`) to add a penalty result,
+that re-runs `advanceBracket()` too, so the bracket does advance — this
+was previously a known gap but is now fixed and verified (a standalone
+script reproducing "tie recorded, then a later override call with the
+penalty-decided result" confirms the winner propagates into the next
+round exactly as a normal first-time confirm would).
 
 # How migrations get verified
 

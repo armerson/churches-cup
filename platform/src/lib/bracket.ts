@@ -391,11 +391,16 @@ export async function advanceBracket(fixtureId: string): Promise<void> {
   if (levelOnScore && penaltiesLevel) {
     // A knockout match can't end level with no decider recorded — the
     // score is still confirmed (see resolve_score), but refuse to guess a
-    // winner rather than silently advancing the wrong team. Known gap: an
-    // admin directly editing the score afterwards to add a penalty result
-    // doesn't currently re-trigger this function — that direct-edit path
-    // would need to call advanceBracket too to actually propagate the
-    // winner. Not built yet; flagging rather than leaving it implicit.
+    // winner rather than silently advancing the wrong team. Since this
+    // function returns here without ever calling manager.update.match,
+    // the bracket's own stored match stays undecided — so a later admin
+    // override that adds a penalty result and re-runs advanceBracket
+    // (adminSetScore in fixtures/actions.ts does this) hits
+    // manager.update.match for the FIRST time on this match, exactly like
+    // an ordinary one-shot confirm. Verified with a standalone script
+    // reproducing that exact sequence (tie recorded, then a later
+    // first-ever update.match call with the penalty-decided result) —
+    // the winner propagates into the next round as normal.
     return;
   }
   const team1Wins = levelOnScore
