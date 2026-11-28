@@ -7,6 +7,7 @@ import {
   getMyRegisteredTeamIds,
 } from "@/lib/tournaments";
 import { getMyTeams } from "@/lib/teams";
+import { getMyRegistrationsForTournament } from "@/lib/rosters";
 import { RegisterForm } from "./register-form";
 
 type Props = { params: Promise<{ orgSlug: string; tournamentSlug: string }> };
@@ -60,16 +61,35 @@ async function RegistrationPanel({
   tournamentId: string;
   status: string;
 }) {
-  const [count, myTeams, registeredTeamIds] = await Promise.all([
+  const [count, myTeams, registeredTeamIds, myRegistrations] = await Promise.all([
     getRegistrationCount(tournamentId),
     getMyTeams(),
     getMyRegisteredTeamIds(tournamentId),
+    getMyRegistrationsForTournament(tournamentId),
   ]);
 
   const availableTeams = myTeams.filter((t) => !registeredTeamIds.has(t.id));
 
+  const squadLinks = myRegistrations.length > 0 && (
+    <ul className="flex flex-col gap-1 text-sm">
+      {myRegistrations.map((r) => (
+        <li key={r.id}>
+          {r.teamName} ({r.status}) —{" "}
+          <Link href={`/registrations/${r.id}/roster`} className="underline">
+            Manage squad
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+
   if (status !== "registration_open") {
-    return <p className="text-sm text-zinc-500">Registration is not currently open.</p>;
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-zinc-500">Registration is not currently open.</p>
+        {squadLinks}
+      </div>
+    );
   }
 
   if (myTeams.length === 0) {
@@ -81,12 +101,18 @@ async function RegistrationPanel({
   }
 
   if (availableTeams.length === 0) {
-    return <p className="text-sm text-zinc-500">All your teams are already registered.</p>;
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-zinc-500">All your teams are already registered.</p>
+        {squadLinks}
+      </div>
+    );
   }
 
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-zinc-500">{count} teams registered so far.</p>
+      {squadLinks}
       <RegisterForm tournamentId={tournamentId} teams={availableTeams} />
     </div>
   );
