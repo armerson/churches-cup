@@ -95,7 +95,12 @@ async function FixturesContent({ params }: Props) {
                           : "Not played"}
                       </span>
                     </div>
-                    <FixtureControls fixture={f} canAct={canAct} />
+                    <FixtureControls
+                      fixture={f}
+                      canAct={canAct}
+                      orgSlug={orgSlug}
+                      tournamentSlug={tournamentSlug}
+                    />
                   </li>
                 );
               })}

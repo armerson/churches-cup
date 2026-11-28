@@ -18,9 +18,13 @@ import type { FixtureWithTeams } from "@/lib/fixtures";
 export function FixtureControls({
   fixture,
   canAct,
+  orgSlug,
+  tournamentSlug,
 }: {
   fixture: FixtureWithTeams;
   canAct: boolean;
+  orgSlug: string;
+  tournamentSlug: string;
 }) {
   if (!canAct) return null;
   // TBD fixture (a later knockout round whose feeder match isn't decided
@@ -29,23 +33,38 @@ export function FixtureControls({
   if (!fixture.team1RegistrationId || !fixture.team2RegistrationId) return null;
 
   if (!fixture.score) {
-    return <SubmitForm fixtureId={fixture.id} isKnockout={fixture.isKnockout} />;
+    return (
+      <SubmitForm
+        fixtureId={fixture.id}
+        isKnockout={fixture.isKnockout}
+        orgSlug={orgSlug}
+        tournamentSlug={tournamentSlug}
+      />
+    );
   }
 
   if (fixture.score.status === "pending") {
-    return <ResolveControls fixtureId={fixture.id} />;
+    return (
+      <ResolveControls fixtureId={fixture.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} />
+    );
   }
 
   return null;
 }
 
-function SubmitForm({ fixtureId, isKnockout }: { fixtureId: string; isKnockout: boolean }) {
-  const boundAction = submitScore.bind(null, fixtureId);
+function SubmitForm({
+  fixtureId,
+  isKnockout,
+  orgSlug,
+  tournamentSlug,
+}: {
+  fixtureId: string;
+  isKnockout: boolean;
+  orgSlug: string;
+  tournamentSlug: string;
+}) {
+  const boundAction = submitScore.bind(null, fixtureId, orgSlug, tournamentSlug);
   const [state, formAction, pending] = useActionState(boundAction, initialScoreActionState);
-
-  if (state.success) {
-    return <p className="text-xs text-zinc-500">Score submitted — awaiting confirmation.</p>;
-  }
 
   return (
     <form action={formAction} className="flex items-center gap-1 text-xs">
@@ -70,10 +89,18 @@ function SubmitForm({ fixtureId, isKnockout }: { fixtureId: string; isKnockout: 
   );
 }
 
-function ResolveControls({ fixtureId }: { fixtureId: string }) {
+function ResolveControls({
+  fixtureId,
+  orgSlug,
+  tournamentSlug,
+}: {
+  fixtureId: string;
+  orgSlug: string;
+  tournamentSlug: string;
+}) {
   const [showDispute, setShowDispute] = useState(false);
-  const boundConfirm = confirmScore.bind(null, fixtureId);
-  const boundDispute = disputeScore.bind(null, fixtureId);
+  const boundConfirm = confirmScore.bind(null, fixtureId, orgSlug, tournamentSlug);
+  const boundDispute = disputeScore.bind(null, fixtureId, orgSlug, tournamentSlug);
   const [confirmState, confirmAction, confirmPending] = useActionState(
     boundConfirm,
     initialScoreActionState,
@@ -82,10 +109,6 @@ function ResolveControls({ fixtureId }: { fixtureId: string }) {
     boundDispute,
     initialScoreActionState,
   );
-
-  if (confirmState.success || disputeState.success) {
-    return <p className="text-xs text-zinc-500">Resolved.</p>;
-  }
 
   if (showDispute) {
     return (

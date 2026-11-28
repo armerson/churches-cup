@@ -1,15 +1,28 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { advanceBracket } from "@/lib/bracket";
 
-export type ScoreActionState = { error: string | null; success: boolean };
+export type ScoreActionState = { error: string | null };
 
-const initialState: ScoreActionState = { error: null, success: false };
+const initialState: ScoreActionState = { error: null };
 export { initialState as initialScoreActionState };
+
+// These three redirect back to the same fixtures page on success instead
+// of just returning a "success" flag for the client to render inline.
+// Every other mutation in this app does the same (redirect after a
+// successful write) — these were the only exception, relying instead on
+// Next's implicit router-refresh-after-a-server-action behaviour, which
+// turned out to be the one mutation path in the app that had never
+// actually been exercised against a real deployment. Redirecting takes
+// the same full-navigation code path every other action already uses
+// successfully, rather than the untested partial-refresh one.
 
 export async function submitScore(
   fixtureId: string,
+  orgSlug: string,
+  tournamentSlug: string,
   _prevState: ScoreActionState,
   formData: FormData,
 ): Promise<ScoreActionState> {
@@ -21,7 +34,7 @@ export async function submitScore(
   const penScore2 = penRaw2 ? Number.parseInt(penRaw2, 10) : null;
 
   if (!Number.isFinite(score1) || !Number.isFinite(score2) || score1 < 0 || score2 < 0) {
-    return { error: "Enter both scores.", success: false };
+    return { error: "Enter both scores." };
   }
 
   const supabase = await createClient();
@@ -36,10 +49,7 @@ export async function submitScore(
       .eq("id", fixtureId)
       .maybeSingle();
     if (fixture?.bracket_match_id != null) {
-      return {
-        error: "Scores are level — enter a penalty shootout result to decide a winner.",
-        success: false,
-      };
+      return { error: "Scores are level — enter a penalty shootout result to decide a winner." };
     }
   }
 
@@ -56,13 +66,15 @@ export async function submitScore(
   });
 
   if (error) {
-    return { error: error.message, success: false };
+    return { error: error.message };
   }
-  return { error: null, success: true };
+  redirect(`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`);
 }
 
 export async function confirmScore(
   fixtureId: string,
+  orgSlug: string,
+  tournamentSlug: string,
   _prevState: ScoreActionState,
   _formData: FormData,
 ): Promise<ScoreActionState> {
@@ -72,7 +84,7 @@ export async function confirmScore(
     p_status: "confirmed",
   });
   if (error) {
-    return { error: error.message, success: false };
+    return { error: error.message };
   }
 
   // Only runs the bracket-sync logic (and its service-role writes) as the
@@ -80,11 +92,13 @@ export async function confirmScore(
   // lib/bracket.ts. A no-op for round-robin fixtures (no bracket_match_id).
   await advanceBracket(fixtureId);
 
-  return { error: null, success: true };
+  redirect(`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`);
 }
 
 export async function disputeScore(
   fixtureId: string,
+  orgSlug: string,
+  tournamentSlug: string,
   _prevState: ScoreActionState,
   formData: FormData,
 ): Promise<ScoreActionState> {
@@ -96,7 +110,7 @@ export async function disputeScore(
     p_dispute_note: note || null,
   });
   if (error) {
-    return { error: error.message, success: false };
+    return { error: error.message };
   }
-  return { error: null, success: true };
+  redirect(`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`);
 }
