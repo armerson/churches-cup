@@ -63,3 +63,8 @@ apply `supabase/migrations/20261128091741_team_creation_api_grants.sql` in that
 project's SQL Editor. It grants the operations used by team creation/listing
 while retaining RLS and rejecting a forged team owner. Do not rerun the full
 combined installer on an existing database.
+
+Knockout generation and progression also require the backend service-role
+grants in `supabase/migrations/20261128202507_knockout_server_grants.sql`.
+This migration leaves browser roles unable to write `bracket_stages`; only
+the existing server-side generation, progression and cleanup paths use it.

@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getOrgIdBySlug } from "@/lib/tournaments";
+import { getOrgIdBySlug, getTournamentBySlug } from "@/lib/tournaments";
 import { splitIntoGroups, generateRoundRobinFixtures } from "@/lib/scheduling";
 import { persistGeneratedBracket } from "@/lib/bracket";
 import { getFixtures } from "@/lib/fixtures";
@@ -11,6 +11,14 @@ import { isOrgAdmin } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type FormState = { error: string | null };
+
+// Service-role writes must authorize the specific tournament, rather than
+// trusting an admin role for an unrelated organisation supplied by the caller.
+async function canManageTournament(tournamentId: string, orgSlug: string, tournamentSlug: string) {
+  if (!(await isOrgAdmin(orgSlug))) return false;
+  const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
+  return tournament?.id === tournamentId;
+}
 
 // Raw (unparsed) field values from a failed createTournament submission,
 // so the form can redisplay exactly what was typed instead of losing it —
@@ -317,7 +325,7 @@ export async function createTestRegistrations(
 // has no real registrations yet — it wipes ALL of this tournament's
 // fixtures and bracket progress, not only fixtures involving test teams.
 export async function clearTestData(tournamentId: string, orgSlug: string, tournamentSlug: string) {
-  if (!(await isOrgAdmin(orgSlug))) {
+  if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug))) {
     redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
   }
 
@@ -438,7 +446,7 @@ export async function generateKnockoutFixtures(
   // bracket_stages via the service-role client below, which bypasses RLS
   // entirely, so it must verify authorisation itself rather than relying
   // on a policy to reject an unauthorised caller.
-  if (!(await isOrgAdmin(orgSlug))) {
+  if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug))) {
     return { error: "Not authorised." };
   }
 
@@ -447,6 +455,7 @@ export async function generateKnockoutFixtures(
     .from("competitions")
     .select("name, advance_from_position_start, advance_from_position_end, feeder_competition_id")
     .eq("id", competitionId)
+    .eq("tournament_id", tournamentId)
     .maybeSingle();
   if (compError || !competition) {
     return { error: "Competition not found." };

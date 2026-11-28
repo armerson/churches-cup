@@ -1,3 +1,9 @@
+-- GENERATED FILE — all 13 migrations in supabase/migrations/, concatenated
+-- in order, for pasting into the Supabase Dashboard's SQL Editor on a fresh
+-- database. Existing projects should apply only their new migration files.
+-- Regenerate this file from supabase/migrations/ after adding migrations.
+-- Verified against a temporary Postgres 17 database.
+
 -- Core multi-organisation tournament schema (Phase 1 foundation).
 --
 -- Design notes:
@@ -609,6 +615,7 @@ create policy "authenticated users append audit log entries"
 insert into public.organisations (name, slug)
 values ('Ambassadors FC', 'ambassadors')
 on conflict (slug) do nothing;
+
 -- Auto-create a public.profiles row whenever a new auth.users row appears,
 -- so every sign-up method (password, OAuth, magic link) gets one uniformly
 -- instead of relying on application code to remember to create it.
@@ -631,6 +638,7 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
     after insert on auth.users
     for each row execute function public.handle_new_user();
+
 -- Atomic team registration: capacity check + insert happen inside one
 -- transaction, under a row lock on the tournament, so concurrent
 -- registrations for the same tournament serialize instead of racing on the
@@ -718,6 +726,7 @@ end;
 $$;
 
 grant execute on function public.register_team_for_tournament(uuid, uuid, text) to authenticated;
+
 -- Score submit/confirm/dispute, ported from churches-cup's proven
 -- Code.gs submitScore/confirmKOMatch/updateStatus flow onto the new
 -- schema, now backed by real accounts instead of shared team PINs.
@@ -855,6 +864,7 @@ end;
 $$;
 
 grant execute on function public.resolve_score(uuid, text, text) to authenticated;
+
 -- Support for knockout bracket progression. Unlike round-robin, a
 -- knockout round's pairings depend on the previous round's results, so
 -- generating a bracket doesn't fully determine every fixture up front —
@@ -903,6 +913,7 @@ create policy "tournament admins read bracket stage state"
         where c.id = bracket_stages.competition_id
           and public.administers_tournament(c.tournament_id)
     ));
+
 -- Knockout ties need a penalty shootout result to produce a winner —
 -- submit_score previously had nowhere to record one. Postgres resolves
 -- functions by name *and* argument list, so just adding parameters would
@@ -964,6 +975,7 @@ end;
 $$;
 
 grant execute on function public.submit_score(uuid, int, int, jsonb, jsonb, int, int) to authenticated;
+
 -- Stripe Connect payments. Each organisation gets its own connected
 -- Express account and receives its own tournament income — the platform
 -- never holds organiser revenue itself (brief §7: "Do not assume all
@@ -1090,6 +1102,7 @@ end;
 $$;
 
 grant execute on function public.register_team_for_tournament(uuid, uuid, text) to authenticated;
+
 -- The registrations UPDATE policy from the core schema let a team
 -- manager set their OWN registration to any status via a direct client
 -- update — including 'confirmed', with no check that a paid tournament's
@@ -1207,6 +1220,7 @@ end;
 $$;
 
 grant execute on function public.reserve_registration_for_payment(uuid) to authenticated;
+
 -- Projects with opt-in Data API exposure do not grant table access when
 -- migrations create tables. RLS policies alone do not provide those grants.
 -- Scope this fix to the existing create-team and team-list queries.
@@ -1247,6 +1261,7 @@ grant execute on function public.manages_team(uuid) to authenticated;
 grant execute on function public.administers_tournament(uuid) to authenticated;
 grant execute on function public.has_org_role(uuid, text[]) to authenticated;
 grant execute on function public.is_platform_admin() to authenticated;
+
 -- A parallel session found and fixed this for teams/team_contacts/
 -- team_managers/registrations/tournaments (20261128091741): a Supabase
 -- project with the Data API enabled does not grant table access just
@@ -1301,6 +1316,7 @@ create policy "team managers create their own payment record"
         select 1 from public.registrations r
         where r.id = payments.registration_id and public.manages_team(r.team_id)
     ));
+
 -- Supports a 3-tier group->knockout structure like Churches Cup's
 -- Championship/Shield/Plate: a competition can be seeded directly from
 -- group standings (a position range, e.g. "top 2 per group" or "bottom
@@ -1332,6 +1348,7 @@ alter table public.competitions
 -- competitions already has an insert/update/delete-via-admin RLS policy
 -- and a broad authenticated grant from 20261128100000 — the two new
 -- nullable columns and the FK need no new policy or grant.
+
 -- Supports "preview tournament setup" (admin dashboard): generating N
 -- dummy teams + confirmed registrations so group/knockout fixtures can
 -- be generated and inspected before any real team has entered, to check
@@ -1382,3 +1399,31 @@ grant insert, update, delete on public.registrations to authenticated;
 -- the "clear test data" admin action above needs to delete the test
 -- teams it created.
 grant update, delete on public.teams to authenticated;
+
+-- The backend service role bypasses RLS, but still needs SQL table grants
+-- on projects that require explicit Data API exposure. These are only for
+-- server-side knockout creation, progression, feeder seeding and cleanup.
+-- No browser-facing role is granted bracket-state access.
+do $$
+begin
+  if exists (
+    select 1
+    from (values ('bracket_stages'), ('fixtures'), ('scores'),
+                 ('competitions'), ('registrations'), ('teams')) required(table_name)
+    where not exists (
+      select 1 from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = required.table_name
+        and c.relrowsecurity
+    )
+  ) then
+    raise exception 'Knockout server grants require the existing tables and RLS first';
+  end if;
+end;
+$$;
+
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.bracket_stages to service_role;
+grant select, insert, update on public.fixtures to service_role;
+grant select on public.scores, public.competitions,
+  public.registrations, public.teams to service_role;
