@@ -66,6 +66,29 @@ export function getGroupProgress(fixtures: FixtureWithTeams[]): GroupProgress {
   };
 }
 
+export type TopScorer = { name: string; goals: number };
+
+// Goal tally across every fixture (group stage and knockout alike),
+// ranked descending — mirrors the old app's renderTopScorers, including
+// counting pending (not just confirmed) scores, since a scorer should
+// show up as soon as a result is submitted rather than waiting on admin
+// confirmation.
+export function getTopScorers(fixtures: FixtureWithTeams[], limit = 10): TopScorer[] {
+  const tally = new Map<string, number>();
+  for (const fixture of fixtures) {
+    const score = fixture.score;
+    if (!score || (score.status !== "confirmed" && score.status !== "pending")) continue;
+    for (const name of [...score.scorers1, ...score.scorers2]) {
+      if (!name) continue;
+      tally.set(name, (tally.get(name) ?? 0) + 1);
+    }
+  }
+  return [...tally.entries()]
+    .map(([name, goals]) => ({ name, goals }))
+    .sort((a, b) => b.goals - a.goals)
+    .slice(0, limit);
+}
+
 export type GroupedEntrant = { registrationId: string; groupLabel: string };
 
 function entrantsAtPosition(fixtures: FixtureWithTeams[], position: number): GroupedEntrant[] {

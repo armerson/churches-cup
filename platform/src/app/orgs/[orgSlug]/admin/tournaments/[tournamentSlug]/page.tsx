@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { isOrgAdmin } from "@/lib/orgs";
 import { getTournamentAdminView } from "@/lib/tournaments";
 import { getFixtures } from "@/lib/fixtures";
+import { getNotices } from "@/lib/notices";
+import { NoticesSection } from "./notices-section";
 import { AddCompetitionForm } from "./add-competition-form";
 import { DeleteCompetitionButton } from "./delete-competition-button";
 import { AddPitchForm } from "./add-pitch-form";
@@ -38,7 +40,7 @@ async function AdminContent({ params }: Props) {
     notFound();
   }
 
-  const fixtures = await getFixtures(tournament.id);
+  const [fixtures, notices] = await Promise.all([getFixtures(tournament.id), getNotices(tournament.id)]);
   const groupLabels = [...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null))];
 
   // "What time does this actually finish?" — the last kickoff among
@@ -171,6 +173,13 @@ async function AdminContent({ params }: Props) {
           tournamentSlug={tournamentSlug}
         />
       </section>
+
+      <NoticesSection
+        tournamentId={tournament.id}
+        orgSlug={orgSlug}
+        tournamentSlug={tournamentSlug}
+        notices={notices}
+      />
 
       <PreviewSetupForm tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} />
 

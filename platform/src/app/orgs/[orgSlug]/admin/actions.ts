@@ -681,3 +681,39 @@ export async function bulkScheduleKnockouts(
 
   redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
 }
+
+export async function postNotice(
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  _prevState: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const message = String(formData.get("message") ?? "").trim();
+  if (!message) {
+    return { error: "Write something before posting." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const { error } = await supabase
+    .from("notices")
+    .insert({ tournament_id: tournamentId, message, created_by: user?.id ?? null });
+  if (error) {
+    return { error: error.message };
+  }
+
+  redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+}
+
+export async function deleteNotice(
+  noticeId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+) {
+  const supabase = await createClient();
+  await supabase.from("notices").delete().eq("id", noticeId);
+  redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+}

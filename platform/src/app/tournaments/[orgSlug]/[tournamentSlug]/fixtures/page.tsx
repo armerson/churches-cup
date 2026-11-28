@@ -4,7 +4,8 @@ import { getTournamentBySlug, listPitches, type Pitch } from "@/lib/tournaments"
 import { getFixtures, calculateStandings, type FixtureWithTeams } from "@/lib/fixtures";
 import { getMyTeams } from "@/lib/teams";
 import { getRostersByRegistrationIds, type RosterPlayer } from "@/lib/rosters";
-import { getGroupProgress } from "@/lib/progression";
+import { getGroupProgress, getTopScorers } from "@/lib/progression";
+import { getNotices } from "@/lib/notices";
 import { isOrgAdmin } from "@/lib/orgs";
 import { FixtureControls } from "./fixture-controls";
 
@@ -137,9 +138,11 @@ async function FixturesContent({ params }: Props) {
   const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
   if (!tournament) notFound();
 
-  const [fixtures, myTeams, isAdmin, pitches] = await Promise.all([
+  const [fixtures, myTeams, isAdmin, pitches, notices] = await Promise.all([
     getFixtures(tournament.id), getMyTeams(), isOrgAdmin(orgSlug), listPitches(tournament.id),
+    getNotices(tournament.id),
   ]);
+  const topScorers = getTopScorers(fixtures);
   const registrationIds = [
     ...new Set(
       fixtures.flatMap((f) => [f.team1RegistrationId, f.team2RegistrationId]).filter((id): id is string => id != null),
@@ -167,6 +170,42 @@ async function FixturesContent({ params }: Props) {
   return (
     <>
       <h1 className="text-2xl font-semibold">{tournament.name} — Fixtures</h1>
+
+      {notices.length > 0 && (
+        <section className="flex flex-col gap-2 rounded border border-blue-200 bg-blue-50 px-3 py-2">
+          <h2 className="text-sm font-semibold text-blue-900">Announcements</h2>
+          <ul className="flex flex-col gap-1 text-sm text-blue-900">
+            {notices.map((n) => (
+              <li key={n.id}>
+                {n.message}
+                <span className="ml-2 text-xs text-blue-600">
+                  {new Date(n.createdAt).toLocaleString(undefined, {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {topScorers.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold">Top scorers</h2>
+          <ol className="flex flex-col gap-1 text-sm">
+            {topScorers.map((scorer, index) => (
+              <li key={scorer.name} className="flex items-center justify-between rounded border border-zinc-200 px-2 py-1">
+                <span>{index + 1}. {scorer.name}</span>
+                <span className="font-medium">{scorer.goals}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       {fixtures.length === 0 && <p className="text-sm text-zinc-500">No fixtures generated yet.</p>}
       {groupLabels.length > 0 && knockoutFixtures.length > 0 && (
         <nav aria-label="Fixture sections" className="flex gap-4 text-sm">
