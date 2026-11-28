@@ -7,6 +7,21 @@ import { isOrgAdmin } from "@/lib/orgs";
 
 export type ScoreActionState = { error: string | null };
 
+// The scorer pickers in fixture-controls.tsx feed a hidden input holding a
+// JSON array of names, one entry per goal. Malformed/missing input is
+// treated as "no scorers entered" rather than an error — scorers are
+// informational and shouldn't block a score submission.
+function parseScorers(formData: FormData, field: string): string[] {
+  const raw = String(formData.get(field) ?? "").trim();
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string" && v.length > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
 // These three redirect back to the same fixtures page on success instead
 // of just returning a "success" flag for the client to render inline.
 // Every other mutation in this app does the same (redirect after a
@@ -59,6 +74,8 @@ export async function submitScore(
     p_fixture_id: fixtureId,
     p_score1: score1,
     p_score2: score2,
+    p_scorers1: parseScorers(formData, "scorers1"),
+    p_scorers2: parseScorers(formData, "scorers2"),
     p_pen_score1: penScore1,
     p_pen_score2: penScore2,
   });
@@ -181,6 +198,8 @@ export async function adminSetScore(
       fixture_id: fixtureId,
       score1,
       score2,
+      scorers1: parseScorers(formData, "scorers1"),
+      scorers2: parseScorers(formData, "scorers2"),
       pen_score1: penScore1,
       pen_score2: penScore2,
       status: "confirmed",

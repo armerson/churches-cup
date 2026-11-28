@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getTournamentBySlug, listPitches, type Pitch } from "@/lib/tournaments";
 import { getFixtures, calculateStandings, type FixtureWithTeams } from "@/lib/fixtures";
 import { getMyTeams } from "@/lib/teams";
+import { getRostersByRegistrationIds, type RosterPlayer } from "@/lib/rosters";
 import { isOrgAdmin } from "@/lib/orgs";
 import { FixtureControls } from "./fixture-controls";
 
@@ -12,6 +13,7 @@ type FixtureListProps = {
   myTeamIds: Set<string>;
   isAdmin: boolean;
   pitches: Pitch[];
+  rosters: Record<string, RosterPlayer[]>;
   orgSlug: string;
   tournamentSlug: string;
 };
@@ -37,7 +39,14 @@ export default function FixturesPage({ params }: Props) {
   );
 }
 
-function FixtureList({ fixtures, myTeamIds, isAdmin, pitches, orgSlug, tournamentSlug }: FixtureListProps) {
+function scorerSummary(names: string[]): string | null {
+  if (names.length === 0) return null;
+  const counts = new Map<string, number>();
+  for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
+  return [...counts.entries()].map(([name, n]) => (n > 1 ? `${name} (${n})` : name)).join(", ");
+}
+
+function FixtureList({ fixtures, myTeamIds, isAdmin, pitches, rosters, orgSlug, tournamentSlug }: FixtureListProps) {
   return (
     <ul className="flex flex-col gap-2">
       {fixtures.map((fixture) => {
@@ -45,6 +54,8 @@ function FixtureList({ fixtures, myTeamIds, isAdmin, pitches, orgSlug, tournamen
           (fixture.team1TeamId != null && myTeamIds.has(fixture.team1TeamId)) ||
           (fixture.team2TeamId != null && myTeamIds.has(fixture.team2TeamId));
         const kickoff = formatKickoff(fixture.scheduledAt);
+        const scorers1 = fixture.score ? scorerSummary(fixture.score.scorers1) : null;
+        const scorers2 = fixture.score ? scorerSummary(fixture.score.scorers2) : null;
         return (
           <li key={fixture.id} className="flex flex-col gap-2 rounded border border-zinc-200 px-3 py-2 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -60,6 +71,13 @@ function FixtureList({ fixtures, myTeamIds, isAdmin, pitches, orgSlug, tournamen
                 {[fixture.pitchName, kickoff].filter(Boolean).join(" · ")}
               </p>
             )}
+            {(scorers1 || scorers2) && (
+              <p className="text-xs text-zinc-500">
+                {scorers1 && `${fixture.team1Name}: ${scorers1}`}
+                {scorers1 && scorers2 ? " · " : ""}
+                {scorers2 && `${fixture.team2Name}: ${scorers2}`}
+              </p>
+            )}
             {fixture.score?.status === "disputed" && fixture.score.disputeNote && (
               <p className="text-xs text-red-600">Dispute note: {fixture.score.disputeNote}</p>
             )}
@@ -68,6 +86,8 @@ function FixtureList({ fixtures, myTeamIds, isAdmin, pitches, orgSlug, tournamen
               canAct={canAct}
               isAdmin={isAdmin}
               pitches={pitches}
+              team1Roster={fixture.team1RegistrationId ? (rosters[fixture.team1RegistrationId] ?? []) : []}
+              team2Roster={fixture.team2RegistrationId ? (rosters[fixture.team2RegistrationId] ?? []) : []}
               orgSlug={orgSlug}
               tournamentSlug={tournamentSlug}
             />
@@ -86,8 +106,14 @@ async function FixturesContent({ params }: Props) {
   const [fixtures, myTeams, isAdmin, pitches] = await Promise.all([
     getFixtures(tournament.id), getMyTeams(), isOrgAdmin(orgSlug), listPitches(tournament.id),
   ]);
+  const registrationIds = [
+    ...new Set(
+      fixtures.flatMap((f) => [f.team1RegistrationId, f.team2RegistrationId]).filter((id): id is string => id != null),
+    ),
+  ];
+  const rosters = await getRostersByRegistrationIds(registrationIds);
   const myTeamIds = new Set(myTeams.map(team => team.id));
-  const listProps = { myTeamIds, isAdmin, pitches, orgSlug, tournamentSlug };
+  const listProps = { myTeamIds, isAdmin, pitches, rosters, orgSlug, tournamentSlug };
   const groupFixtures = fixtures.filter(fixture => !fixture.isKnockout && fixture.groupLabel);
   const groupLabels = [...new Set(groupFixtures.map(fixture => fixture.groupLabel!))];
   const otherFixtures = fixtures.filter(fixture => !fixture.isKnockout && !fixture.groupLabel);

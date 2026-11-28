@@ -20,6 +20,30 @@ export async function getRoster(registrationId: string): Promise<RosterPlayer[]>
   }));
 }
 
+// Batch form of getRoster, keyed by registration_id — used by the
+// fixtures page to populate a goalscorer dropdown for every fixture's two
+// teams in one query instead of one per fixture. A plain object, not a
+// Map, since this crosses the server/client component boundary as a
+// prop (Map doesn't serialize through that boundary).
+export async function getRostersByRegistrationIds(
+  registrationIds: string[],
+): Promise<Record<string, RosterPlayer[]>> {
+  if (registrationIds.length === 0) return {};
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("rosters")
+    .select("id, registration_id, player_name, shirt_number")
+    .in("registration_id", registrationIds)
+    .order("created_at", { ascending: true });
+
+  const byRegistration: Record<string, RosterPlayer[]> = {};
+  for (const r of data ?? []) {
+    const list = (byRegistration[r.registration_id] ??= []);
+    list.push({ id: r.id, playerName: r.player_name, shirtNumber: r.shirt_number });
+  }
+  return byRegistration;
+}
+
 export type RegistrationContext = {
   teamName: string;
   tournamentName: string;

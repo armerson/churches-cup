@@ -8,6 +8,11 @@ export type FixtureScore = {
   status: "pending" | "confirmed" | "disputed";
   submittedBy: string | null;
   disputeNote: string | null;
+  // A flat list of player names, one entry per goal (a name appearing
+  // twice scored twice) — same convention as the old app's comma-
+  // separated scorer fields, just stored as a real jsonb array instead.
+  scorers1: string[];
+  scorers2: string[];
 };
 
 export type FixtureWithTeams = {
@@ -55,7 +60,7 @@ export async function getFixtures(
        pitch:pitches(name),
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
-       scores(score1, score2, status, submitted_by, dispute_note)`,
+       scores(score1, score2, status, submitted_by, dispute_note, scorers1, scorers2)`,
     )
     .eq("tournament_id", tournamentId)
     .order("group_label", { ascending: true })
@@ -97,6 +102,8 @@ export async function getFixtures(
               status: scoreRow.status,
               submittedBy: scoreRow.submitted_by,
               disputeNote: scoreRow.dispute_note,
+              scorers1: Array.isArray(scoreRow.scorers1) ? scoreRow.scorers1 : [],
+              scorers2: Array.isArray(scoreRow.scorers2) ? scoreRow.scorers2 : [],
             }
           : null,
       };

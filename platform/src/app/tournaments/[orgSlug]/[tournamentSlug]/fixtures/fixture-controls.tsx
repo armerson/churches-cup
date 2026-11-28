@@ -11,6 +11,7 @@ import {
 } from "./actions";
 import type { FixtureWithTeams } from "@/lib/fixtures";
 import type { Pitch } from "@/lib/tournaments";
+import type { RosterPlayer } from "@/lib/rosters";
 
 // Defined here, not re-exported from actions.ts — a "use server" file may
 // only export async functions; exporting this plain object from there
@@ -30,6 +31,8 @@ export function FixtureControls({
   canAct,
   isAdmin,
   pitches,
+  team1Roster,
+  team2Roster,
   orgSlug,
   tournamentSlug,
 }: {
@@ -37,6 +40,8 @@ export function FixtureControls({
   canAct: boolean;
   isAdmin: boolean;
   pitches: Pitch[];
+  team1Roster: RosterPlayer[];
+  team2Roster: RosterPlayer[];
   orgSlug: string;
   tournamentSlug: string;
 }) {
@@ -55,6 +60,10 @@ export function FixtureControls({
         <SubmitForm
           fixtureId={fixture.id}
           isKnockout={fixture.isKnockout}
+          team1Name={fixture.team1Name}
+          team2Name={fixture.team2Name}
+          team1Roster={team1Roster}
+          team2Roster={team2Roster}
           orgSlug={orgSlug}
           tournamentSlug={tournamentSlug}
         />
@@ -73,6 +82,12 @@ export function FixtureControls({
         <AdminOverride
           fixtureId={fixture.id}
           isKnockout={fixture.isKnockout}
+          team1Name={fixture.team1Name}
+          team2Name={fixture.team2Name}
+          team1Roster={team1Roster}
+          team2Roster={team2Roster}
+          initialScorers1={fixture.score?.scorers1 ?? []}
+          initialScorers2={fixture.score?.scorers2 ?? []}
           orgSlug={orgSlug}
           tournamentSlug={tournamentSlug}
           // A disputed score (or one with no controls to act on it at all,
@@ -158,14 +173,118 @@ function ScheduleForm({
   );
 }
 
+// Lets goals be attributed to a specific player, picked from that team's
+// own saved squad (see /registrations/[registrationId]/roster) — tap to
+// add a goal, tap the badge to remove one; the same player can be added
+// more than once for a brace/hat-trick. A free-text fallback covers a
+// scorer who isn't in the saved roster (or no roster was ever saved).
+// Feeds a hidden input as a JSON array (one entry per goal) — the shape
+// `scores.scorers1`/`scorers2` already store, so the server action just
+// passes it straight through.
+function ScorerPicker({
+  label,
+  roster,
+  fieldName,
+  initial,
+}: {
+  label: string;
+  roster: RosterPlayer[];
+  fieldName: string;
+  initial: string[];
+}) {
+  const [scorers, setScorers] = useState<string[]>(initial);
+  const [customName, setCustomName] = useState("");
+
+  function addScorer(name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setScorers((prev) => [...prev, trimmed]);
+  }
+
+  function removeOne(name: string) {
+    setScorers((prev) => {
+      const idx = prev.lastIndexOf(name);
+      if (idx === -1) return prev;
+      return [...prev.slice(0, idx), ...prev.slice(idx + 1)];
+    });
+  }
+
+  const counts = new Map<string, number>();
+  for (const s of scorers) counts.set(s, (counts.get(s) ?? 0) + 1);
+
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-zinc-400">{label} goalscorers</span>
+      <div className="flex items-center gap-1">
+        <select
+          value=""
+          onChange={(e) => {
+            addScorer(e.target.value);
+          }}
+          className="rounded border border-zinc-300 px-1 py-0.5"
+        >
+          <option value="">— tap to add —</option>
+          {roster.map((p) => (
+            <option key={p.id} value={p.playerName}>
+              {p.playerName}
+            </option>
+          ))}
+        </select>
+        <input
+          type="text"
+          placeholder="Or type a name"
+          value={customName}
+          onChange={(e) => setCustomName(e.target.value)}
+          className="w-28 rounded border border-zinc-300 px-1 py-0.5"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            addScorer(customName);
+            setCustomName("");
+          }}
+          className="rounded border border-zinc-300 px-2 py-0.5"
+        >
+          +
+        </button>
+      </div>
+      {counts.size > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {[...counts.entries()].map(([name, n]) => (
+            <button
+              type="button"
+              key={name}
+              onClick={() => removeOne(name)}
+              className="rounded bg-zinc-100 px-2 py-0.5"
+              title="Tap to remove one"
+            >
+              {name}
+              {n > 1 ? ` ×${n}` : ""}
+            </button>
+          ))}
+        </div>
+      )}
+      <input type="hidden" name={fieldName} value={JSON.stringify(scorers)} />
+    </div>
+  );
+}
+
 function SubmitForm({
   fixtureId,
   isKnockout,
+  team1Name,
+  team2Name,
+  team1Roster,
+  team2Roster,
   orgSlug,
   tournamentSlug,
 }: {
   fixtureId: string;
   isKnockout: boolean;
+  team1Name: string;
+  team2Name: string;
+  team1Roster: RosterPlayer[];
+  team2Roster: RosterPlayer[];
   orgSlug: string;
   tournamentSlug: string;
 }) {
@@ -173,21 +292,25 @@ function SubmitForm({
   const [state, formAction, pending] = useActionState(boundAction, initialScoreActionState);
 
   return (
-    <form action={formAction} className="flex items-center gap-1 text-xs">
-      <input name="score1" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
-      <span>-</span>
-      <input name="score2" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
-      {/* Only a knockout match needs a shootout to settle a level score —
-          a group fixture just records the draw, see submit_score. */}
-      {isKnockout && (
-        <>
-          <span className="text-zinc-400">pens (if level):</span>
-          <input name="penScore1" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
-          <span>-</span>
-          <input name="penScore2" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
-        </>
-      )}
-      <button type="submit" disabled={pending} className="rounded border border-zinc-300 px-2 py-0.5">
+    <form action={formAction} className="flex flex-col gap-2 text-xs">
+      <div className="flex items-center gap-1">
+        <input name="score1" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
+        <span>-</span>
+        <input name="score2" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
+        {/* Only a knockout match needs a shootout to settle a level score —
+            a group fixture just records the draw, see submit_score. */}
+        {isKnockout && (
+          <>
+            <span className="text-zinc-400">pens (if level):</span>
+            <input name="penScore1" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
+            <span>-</span>
+            <input name="penScore2" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
+          </>
+        )}
+      </div>
+      <ScorerPicker label={team1Name} roster={team1Roster} fieldName="scorers1" initial={[]} />
+      <ScorerPicker label={team2Name} roster={team2Roster} fieldName="scorers2" initial={[]} />
+      <button type="submit" disabled={pending} className="w-fit rounded border border-zinc-300 px-2 py-0.5">
         {pending ? "…" : "Submit"}
       </button>
       {state.error && <span className="text-red-600">{state.error}</span>}
@@ -244,19 +367,32 @@ function ResolveControls({
   );
 }
 
-// Lets an admin directly set/correct a fixture's score regardless of its
-// current status — the one way to get a fixture unstuck from "disputed"
-// (there's no other UI or server-side path back from that status), and
-// generally useful for fixing a wrong confirmed result.
+// Lets an admin directly set/correct a fixture's score (and scorers)
+// regardless of its current status — the one way to get a fixture
+// unstuck from "disputed" (there's no other UI or server-side path back
+// from that status), and generally useful for fixing a wrong confirmed
+// result.
 function AdminOverride({
   fixtureId,
   isKnockout,
+  team1Name,
+  team2Name,
+  team1Roster,
+  team2Roster,
+  initialScorers1,
+  initialScorers2,
   orgSlug,
   tournamentSlug,
   defaultOpen,
 }: {
   fixtureId: string;
   isKnockout: boolean;
+  team1Name: string;
+  team2Name: string;
+  team1Roster: RosterPlayer[];
+  team2Roster: RosterPlayer[];
+  initialScorers1: string[];
+  initialScorers2: string[];
   orgSlug: string;
   tournamentSlug: string;
   defaultOpen: boolean;
@@ -278,25 +414,31 @@ function AdminOverride({
   }
 
   return (
-    <form action={formAction} className="flex flex-wrap items-center gap-1 text-xs">
-      <span className="text-zinc-400">Admin:</span>
-      <input name="score1" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
-      <span>-</span>
-      <input name="score2" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
-      {isKnockout && (
-        <>
-          <span className="text-zinc-400">pens (if level):</span>
-          <input name="penScore1" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
-          <span>-</span>
-          <input name="penScore2" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
-        </>
-      )}
-      <button type="submit" disabled={pending} className="rounded border border-zinc-300 px-2 py-0.5">
-        {pending ? "…" : "Save as confirmed"}
-      </button>
-      <button type="button" onClick={() => setOpen(false)} className="underline">
-        Cancel
-      </button>
+    <form action={formAction} className="flex flex-col gap-2 text-xs">
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="text-zinc-400">Admin:</span>
+        <input name="score1" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
+        <span>-</span>
+        <input name="score2" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
+        {isKnockout && (
+          <>
+            <span className="text-zinc-400">pens (if level):</span>
+            <input name="penScore1" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
+            <span>-</span>
+            <input name="penScore2" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
+          </>
+        )}
+      </div>
+      <ScorerPicker label={team1Name} roster={team1Roster} fieldName="scorers1" initial={initialScorers1} />
+      <ScorerPicker label={team2Name} roster={team2Roster} fieldName="scorers2" initial={initialScorers2} />
+      <div className="flex items-center gap-2">
+        <button type="submit" disabled={pending} className="rounded border border-zinc-300 px-2 py-0.5">
+          {pending ? "…" : "Save as confirmed"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="underline">
+          Cancel
+        </button>
+      </div>
       {state.error && <span className="text-red-600">{state.error}</span>}
     </form>
   );
