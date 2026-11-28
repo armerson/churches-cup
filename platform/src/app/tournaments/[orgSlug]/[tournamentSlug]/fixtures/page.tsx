@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { getTournamentBySlug } from "@/lib/tournaments";
+import { getTournamentBySlug, listPitches, type Pitch } from "@/lib/tournaments";
 import { getFixtures, calculateStandings, type FixtureWithTeams } from "@/lib/fixtures";
 import { getMyTeams } from "@/lib/teams";
 import { isOrgAdmin } from "@/lib/orgs";
@@ -11,9 +11,21 @@ type FixtureListProps = {
   fixtures: FixtureWithTeams[];
   myTeamIds: Set<string>;
   isAdmin: boolean;
+  pitches: Pitch[];
   orgSlug: string;
   tournamentSlug: string;
 };
+
+function formatKickoff(iso: string | null): string | null {
+  if (!iso) return null;
+  return new Date(iso).toLocaleString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export default function FixturesPage({ params }: Props) {
   return (
@@ -25,13 +37,14 @@ export default function FixturesPage({ params }: Props) {
   );
 }
 
-function FixtureList({ fixtures, myTeamIds, isAdmin, orgSlug, tournamentSlug }: FixtureListProps) {
+function FixtureList({ fixtures, myTeamIds, isAdmin, pitches, orgSlug, tournamentSlug }: FixtureListProps) {
   return (
     <ul className="flex flex-col gap-2">
       {fixtures.map((fixture) => {
         const canAct =
           (fixture.team1TeamId != null && myTeamIds.has(fixture.team1TeamId)) ||
           (fixture.team2TeamId != null && myTeamIds.has(fixture.team2TeamId));
+        const kickoff = formatKickoff(fixture.scheduledAt);
         return (
           <li key={fixture.id} className="flex flex-col gap-2 rounded border border-zinc-200 px-3 py-2 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -42,10 +55,22 @@ function FixtureList({ fixtures, myTeamIds, isAdmin, orgSlug, tournamentSlug }: 
                   : "Not played"}
               </span>
             </div>
+            {(fixture.pitchName || kickoff) && (
+              <p className="text-xs text-zinc-500">
+                {[fixture.pitchName, kickoff].filter(Boolean).join(" · ")}
+              </p>
+            )}
             {fixture.score?.status === "disputed" && fixture.score.disputeNote && (
               <p className="text-xs text-red-600">Dispute note: {fixture.score.disputeNote}</p>
             )}
-            <FixtureControls fixture={fixture} canAct={canAct} isAdmin={isAdmin} orgSlug={orgSlug} tournamentSlug={tournamentSlug} />
+            <FixtureControls
+              fixture={fixture}
+              canAct={canAct}
+              isAdmin={isAdmin}
+              pitches={pitches}
+              orgSlug={orgSlug}
+              tournamentSlug={tournamentSlug}
+            />
           </li>
         );
       })}
@@ -58,11 +83,11 @@ async function FixturesContent({ params }: Props) {
   const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
   if (!tournament) notFound();
 
-  const [fixtures, myTeams, isAdmin] = await Promise.all([
-    getFixtures(tournament.id), getMyTeams(), isOrgAdmin(orgSlug),
+  const [fixtures, myTeams, isAdmin, pitches] = await Promise.all([
+    getFixtures(tournament.id), getMyTeams(), isOrgAdmin(orgSlug), listPitches(tournament.id),
   ]);
   const myTeamIds = new Set(myTeams.map(team => team.id));
-  const listProps = { myTeamIds, isAdmin, orgSlug, tournamentSlug };
+  const listProps = { myTeamIds, isAdmin, pitches, orgSlug, tournamentSlug };
   const groupFixtures = fixtures.filter(fixture => !fixture.isKnockout && fixture.groupLabel);
   const groupLabels = [...new Set(groupFixtures.map(fixture => fixture.groupLabel!))];
   const otherFixtures = fixtures.filter(fixture => !fixture.isKnockout && !fixture.groupLabel);

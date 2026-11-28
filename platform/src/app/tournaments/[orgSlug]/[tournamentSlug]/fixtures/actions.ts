@@ -186,3 +186,38 @@ export async function adminSetScore(
 
   redirect(`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`);
 }
+
+// Assigns a pitch and/or kickoff time to a fixture — neither is set by
+// fixture generation (it only decides who plays whom), so without this
+// every fixture stayed pitch-less and unscheduled. A plain direct update;
+// the "tournament admins manage fixtures" RLS policy already restricts
+// this to an admin of the fixture's own tournament, this re-check is just
+// the same early-exit convention every other admin action here follows.
+export async function assignFixtureSchedule(
+  fixtureId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  _prevState: ScoreActionState,
+  formData: FormData,
+): Promise<ScoreActionState> {
+  if (!(await isOrgAdmin(orgSlug))) {
+    return { error: "Not authorised." };
+  }
+
+  const pitchId = String(formData.get("pitchId") ?? "").trim() || null;
+  const scheduledAtRaw = String(formData.get("scheduledAt") ?? "").trim();
+  // <input type="datetime-local"> gives a bare local string with no
+  // timezone — same issue and fix as the tournament dates form.
+  const scheduledAt = scheduledAtRaw ? new Date(scheduledAtRaw).toISOString() : null;
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("fixtures")
+    .update({ pitch_id: pitchId, scheduled_at: scheduledAt })
+    .eq("id", fixtureId);
+  if (error) {
+    return { error: error.message };
+  }
+
+  redirect(`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`);
+}

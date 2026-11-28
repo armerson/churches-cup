@@ -30,6 +30,10 @@ export type FixtureWithTeams = {
   // group fixture just records the draw (see FixtureControls).
   isKnockout: boolean;
   score: FixtureScore | null;
+  pitchId: string | null;
+  pitchName: string | null;
+  // ISO string (timestamptz), or null if not yet scheduled.
+  scheduledAt: string | null;
 };
 
 // Not cached — reads the session cookie, must sit behind Suspense.
@@ -46,8 +50,9 @@ export async function getFixtures(
   const { data, error } = await supabase
     .from("fixtures")
     .select(
-      `id, competition_id, round, group_label, bracket_match_id,
+      `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at,
        competition:competitions(name),
+       pitch:pitches(name),
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
        scores(score1, score2, status, submitted_by, dispute_note)`,
@@ -66,6 +71,7 @@ export async function getFixtures(
       const team2Info = Array.isArray(team2?.team) ? team2.team[0] : team2?.team;
       const scoreRow = Array.isArray(row.scores) ? row.scores[0] : row.scores;
       const competition = Array.isArray(row.competition) ? row.competition[0] : row.competition;
+      const pitch = Array.isArray(row.pitch) ? row.pitch[0] : row.pitch;
 
       return {
         id: row.id,
@@ -74,6 +80,9 @@ export async function getFixtures(
         bracketMatchId: row.bracket_match_id,
         round: row.round,
         groupLabel: row.group_label,
+        pitchId: row.pitch_id,
+        pitchName: pitch?.name ?? null,
+        scheduledAt: row.scheduled_at,
         team1Name: team1Info?.name ?? "TBD",
         team2Name: team2Info?.name ?? "TBD",
         team1RegistrationId: team1?.id ?? null,

@@ -154,6 +154,16 @@ export type Competition = {
 };
 export type Pitch = { id: string; name: string; colour: string | null };
 
+export async function listPitches(tournamentId: string): Promise<Pitch[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("pitches")
+    .select("id, name, colour")
+    .eq("tournament_id", tournamentId)
+    .order("name", { ascending: true });
+  return data ?? [];
+}
+
 export type TournamentAdminView = TournamentDetail & {
   competitions: Competition[];
   pitches: Pitch[];

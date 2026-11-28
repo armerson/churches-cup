@@ -6,9 +6,11 @@ import {
   confirmScore,
   disputeScore,
   adminSetScore,
+  assignFixtureSchedule,
   type ScoreActionState,
 } from "./actions";
 import type { FixtureWithTeams } from "@/lib/fixtures";
+import type { Pitch } from "@/lib/tournaments";
 
 // Defined here, not re-exported from actions.ts — a "use server" file may
 // only export async functions; exporting this plain object from there
@@ -27,22 +29,27 @@ export function FixtureControls({
   fixture,
   canAct,
   isAdmin,
+  pitches,
   orgSlug,
   tournamentSlug,
 }: {
   fixture: FixtureWithTeams;
   canAct: boolean;
   isAdmin: boolean;
+  pitches: Pitch[];
   orgSlug: string;
   tournamentSlug: string;
 }) {
   // TBD fixture (a later knockout round whose feeder match isn't decided
   // yet) — the real guard is submit_score's own fixture lookup, this is
-  // just to avoid showing a form for a match nobody can play yet.
-  if (!fixture.team1RegistrationId || !fixture.team2RegistrationId) return null;
+  // just to avoid showing a SCORE form for a match nobody can play yet.
+  // Scheduling (pitch/time) is still useful even for a TBD match — e.g.
+  // "Semi-final 1 is on Pitch 2 at 2pm" is known before the semi-finalists
+  // are, so that control isn't gated on the teams being decided.
+  const teamsDecided = fixture.team1RegistrationId != null && fixture.team2RegistrationId != null;
 
   let mainControls: React.ReactNode = null;
-  if (canAct) {
+  if (teamsDecided && canAct) {
     if (!fixture.score) {
       mainControls = (
         <SubmitForm
@@ -62,7 +69,7 @@ export function FixtureControls({
   return (
     <div className="flex flex-col gap-1">
       {mainControls}
-      {isAdmin && (
+      {isAdmin && teamsDecided && (
         <AdminOverride
           fixtureId={fixture.id}
           isKnockout={fixture.isKnockout}
@@ -75,7 +82,79 @@ export function FixtureControls({
           defaultOpen={fixture.score?.status === "disputed" || (!canAct && fixture.score != null)}
         />
       )}
+      {isAdmin && (
+        <ScheduleForm
+          fixtureId={fixture.id}
+          pitches={pitches}
+          currentPitchId={fixture.pitchId}
+          currentScheduledAt={fixture.scheduledAt}
+          orgSlug={orgSlug}
+          tournamentSlug={tournamentSlug}
+        />
+      )}
     </div>
+  );
+}
+
+// datetime-local wants "YYYY-MM-DDTHH:mm" in LOCAL time, not the ISO
+// string (UTC) scheduledAt is stored as — converting with the viewer's
+// own timezone via the Date object's local getters, same as the browser
+// would show it.
+function toDatetimeLocalValue(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function ScheduleForm({
+  fixtureId,
+  pitches,
+  currentPitchId,
+  currentScheduledAt,
+  orgSlug,
+  tournamentSlug,
+}: {
+  fixtureId: string;
+  pitches: Pitch[];
+  currentPitchId: string | null;
+  currentScheduledAt: string | null;
+  orgSlug: string;
+  tournamentSlug: string;
+}) {
+  const boundAction = assignFixtureSchedule.bind(null, fixtureId, orgSlug, tournamentSlug);
+  const [state, formAction, pending] = useActionState(boundAction, initialScoreActionState);
+
+  if (pitches.length === 0) {
+    return <p className="text-xs text-zinc-400">Add a pitch to schedule this fixture.</p>;
+  }
+
+  return (
+    <form action={formAction} className="flex flex-wrap items-center gap-1 text-xs">
+      <span className="text-zinc-400">Pitch/time:</span>
+      <select
+        name="pitchId"
+        defaultValue={currentPitchId ?? ""}
+        className="rounded border border-zinc-300 px-1 py-0.5"
+      >
+        <option value="">— no pitch —</option>
+        {pitches.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      <input
+        name="scheduledAt"
+        type="datetime-local"
+        defaultValue={toDatetimeLocalValue(currentScheduledAt)}
+        className="rounded border border-zinc-300 px-1 py-0.5"
+      />
+      <button type="submit" disabled={pending} className="rounded border border-zinc-300 px-2 py-0.5">
+        {pending ? "…" : "Save"}
+      </button>
+      {state.error && <span className="text-red-600">{state.error}</span>}
+    </form>
   );
 }
 
