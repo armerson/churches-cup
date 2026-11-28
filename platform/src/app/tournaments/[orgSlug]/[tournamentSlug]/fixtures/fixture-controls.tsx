@@ -29,7 +29,7 @@ export function FixtureControls({
   if (!fixture.team1RegistrationId || !fixture.team2RegistrationId) return null;
 
   if (!fixture.score) {
-    return <SubmitForm fixtureId={fixture.id} />;
+    return <SubmitForm fixtureId={fixture.id} isKnockout={fixture.isKnockout} />;
   }
 
   if (fixture.score.status === "pending") {
@@ -39,7 +39,7 @@ export function FixtureControls({
   return null;
 }
 
-function SubmitForm({ fixtureId }: { fixtureId: string }) {
+function SubmitForm({ fixtureId, isKnockout }: { fixtureId: string; isKnockout: boolean }) {
   const boundAction = submitScore.bind(null, fixtureId);
   const [state, formAction, pending] = useActionState(boundAction, initialScoreActionState);
 
@@ -52,10 +52,16 @@ function SubmitForm({ fixtureId }: { fixtureId: string }) {
       <input name="score1" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
       <span>-</span>
       <input name="score2" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
-      <span className="text-zinc-400">pens (if level):</span>
-      <input name="penScore1" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
-      <span>-</span>
-      <input name="penScore2" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
+      {/* Only a knockout match needs a shootout to settle a level score —
+          a group fixture just records the draw, see submit_score. */}
+      {isKnockout && (
+        <>
+          <span className="text-zinc-400">pens (if level):</span>
+          <input name="penScore1" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
+          <span>-</span>
+          <input name="penScore2" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
+        </>
+      )}
       <button type="submit" disabled={pending} className="rounded border border-zinc-300 px-2 py-0.5">
         {pending ? "…" : "Submit"}
       </button>

@@ -21,6 +21,10 @@ export type FixtureWithTeams = {
   team2RegistrationId: string | null;
   team1TeamId: string | null;
   team2TeamId: string | null;
+  // Whether this fixture is tied to a knockout bracket match — only those
+  // can need a penalty shootout to settle a level score; a round-robin
+  // group fixture just records the draw (see FixtureControls).
+  isKnockout: boolean;
   score: FixtureScore | null;
 };
 
@@ -38,7 +42,7 @@ export async function getFixtures(
   const { data, error } = await supabase
     .from("fixtures")
     .select(
-      `id, round, group_label,
+      `id, round, group_label, bracket_match_id,
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
        scores(score1, score2, status, submitted_by)`,
@@ -67,6 +71,7 @@ export async function getFixtures(
         team2RegistrationId: team2?.id ?? null,
         team1TeamId: team1?.team_id ?? null,
         team2TeamId: team2?.team_id ?? null,
+        isKnockout: row.bracket_match_id != null,
         score: scoreRow
           ? {
               score1: scoreRow.score1,
