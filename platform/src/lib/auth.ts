@@ -10,9 +10,18 @@ export type CurrentUser = {
 // must sit behind a <Suspense> boundary (Cache Components treats a cookie
 // read as request-time, so it can't be part of the static shell) — see
 // node_modules/next/dist/docs/01-app/02-guides/authentication-with-cache-components.md
+//
+// Deliberately NOT "use cache: private" (despite that being the documented
+// pattern for a session read under Cache Components) — supabase-js's own
+// session-loading internals call Date.now(), which Next treats as an
+// unstable value inside a "use cache" boundary and logged as a real error
+// on every single request in production (confirmed via Vercel's runtime
+// logs), not just a one-off build-time warning. Plain and uncached is
+// exactly the choice already made for every other per-request,
+// tenant-isolated read in this codebase (lib/teams.ts, lib/tournaments.ts,
+// lib/fixtures.ts) — this just extends that same reasoning here instead
+// of fighting a third-party library's internals to keep the cache.
 export async function getCurrentUser(): Promise<CurrentUser | null> {
-  "use cache: private";
-
   const supabase = await createClient();
   const {
     data: { user },
@@ -30,10 +39,9 @@ export type Membership = {
 };
 
 // Which organisations the current user belongs to, and with what role.
-// Same private-cache/session-read pattern as getCurrentUser above.
+// Same session-read pattern as getCurrentUser above (see its comment for
+// why this isn't "use cache: private").
 export async function getCurrentMemberships(): Promise<Membership[]> {
-  "use cache: private";
-
   const supabase = await createClient();
   const {
     data: { user },

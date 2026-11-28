@@ -132,18 +132,27 @@ which reads cookies internally) is request-time and must be called from
 inside a `<Suspense>` boundary**, or the build fails. The established
 pattern across this codebase:
 
-- `lib/auth.ts`'s `getCurrentUser()` / `getCurrentMemberships()` use
-  `"use cache: private"` — the session read happens once, the result is
-  cached in the browser only, never on the server.
-- Everything else that reads via the per-request Supabase client
-  (`lib/teams.ts`, `lib/tournaments.ts`, `lib/fixtures.ts`) is deliberately
-  **not** cached at all (no `"use cache"` directive) — just a plain async
-  function, dynamic by nature, called from a Server Component that sits
-  behind its own `<Suspense fallback=...>`. This was a deliberate choice
-  over trying to cache RLS-gated multi-tenant reads: getting a cache
-  key/tag wrong on data that must stay tenant-isolated is a worse failure
-  mode than "this page isn't as fast as it could be" — revisit only with
-  real care, not as a casual optimisation pass.
+- `lib/auth.ts`'s `getCurrentUser()` / `getCurrentMemberships()`, and
+  everything else that reads via the per-request Supabase client
+  (`lib/teams.ts`, `lib/tournaments.ts`, `lib/fixtures.ts`), are
+  deliberately **not** cached at all (no `"use cache"` directive) — just a
+  plain async function, dynamic by nature, called from a Server Component
+  that sits behind its own `<Suspense fallback=...>`. This was a
+  deliberate choice over trying to cache RLS-gated multi-tenant reads:
+  getting a cache key/tag wrong on data that must stay tenant-isolated is
+  a worse failure mode than "this page isn't as fast as it could be" —
+  revisit only with real care, not as a casual optimisation pass.
+  `getCurrentUser()`/`getCurrentMemberships()` originally used
+  `"use cache: private"` for the session read specifically, on the theory
+  that it's safe to cache in the browser since it's scoped to one user —
+  but once tested against a real Supabase project, that logged a genuine
+  error ("Next.js encountered the unstable value Date.now() while
+  prerendering") on every single request in production, because
+  supabase-js's own session-loading internals call `Date.now()`, which
+  Cache Components treats as unstable inside any `"use cache"` boundary.
+  Removed rather than worked around — not worth fighting a third-party
+  library's internals to keep a cache that was silently falling back to
+  dynamic rendering anyway every time it ran.
 - A dynamic route segment (`params` as a Promise) is *also* a
   request-time API under Cache Components — even reading `params` has to
   happen inside a Suspense boundary, not just the data fetch that follows
