@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { isOrgAdmin } from "@/lib/orgs";
 import { getTournamentAdminView } from "@/lib/tournaments";
+import { getFixtures } from "@/lib/fixtures";
 import { AddCompetitionForm } from "./add-competition-form";
 import { DeleteCompetitionButton } from "./delete-competition-button";
 import { AddPitchForm } from "./add-pitch-form";
@@ -10,6 +11,8 @@ import { PublishButton } from "./publish-button";
 import { GenerateFixturesForm } from "./generate-fixtures-form";
 import { GenerateKnockoutForm } from "./generate-knockout-form";
 import { PreviewSetupForm } from "./preview-setup-form";
+import { ScheduleGroupsForm } from "./schedule-groups-form";
+import { ScheduleKnockoutsForm } from "./schedule-knockouts-form";
 
 type Props = { params: Promise<{ orgSlug: string; tournamentSlug: string }> };
 
@@ -34,6 +37,9 @@ async function AdminContent({ params }: Props) {
   if (!tournament) {
     notFound();
   }
+
+  const fixtures = await getFixtures(tournament.id);
+  const groupLabels = [...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null))];
 
   return (
     <>
@@ -154,6 +160,20 @@ async function AdminContent({ params }: Props) {
           orgSlug={orgSlug}
           tournamentSlug={tournamentSlug}
           competitions={tournament.competitions}
+        />
+        <ScheduleGroupsForm
+          tournamentId={tournament.id}
+          orgSlug={orgSlug}
+          tournamentSlug={tournamentSlug}
+          groupLabels={groupLabels}
+          pitches={tournament.pitches}
+        />
+        <ScheduleKnockoutsForm
+          tournamentId={tournament.id}
+          orgSlug={orgSlug}
+          tournamentSlug={tournamentSlug}
+          competitions={tournament.competitions}
+          pitches={tournament.pitches}
         />
         <Link
           href={`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`}

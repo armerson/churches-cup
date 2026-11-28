@@ -57,3 +57,91 @@ export async function generateRoundRobinFixtures(
       team2RegistrationId: registrationIds[m.opponent2!.id as number],
     }));
 }
+
+export type ScheduledFixture = { id: string; pitchId: string; scheduledAt: string };
+
+function trailingRoundNumber(round: string | null): number {
+  if (!round) return 0;
+  const m = round.match(/(\d+)$/);
+  return m ? Number.parseInt(m[1], 10) : 0;
+}
+
+// Bulk-assigns a pitch + kickoff time to every group fixture, given which
+// pitch each group plays on. Matches sharing a pitch (whether from one
+// group or several assigned the same pitch) are laid out strictly back to
+// back on that pitch, ordered by group label then round number within the
+// group — a group's own matches never interleave with another group's on
+// a shared pitch, they just queue up one after another.
+export function scheduleGroupFixtures(
+  fixtures: { id: string; groupLabel: string | null; round: string | null }[],
+  groupPitchIds: Record<string, string>,
+  startAt: Date,
+  matchMinutes: number,
+  gapMinutes: number,
+): ScheduledFixture[] {
+  const slotMs = (matchMinutes + gapMinutes) * 60_000;
+  const byPitch = new Map<string, typeof fixtures>();
+  for (const f of fixtures) {
+    if (!f.groupLabel) continue;
+    const pitchId = groupPitchIds[f.groupLabel];
+    if (!pitchId) continue;
+    if (!byPitch.has(pitchId)) byPitch.set(pitchId, []);
+    byPitch.get(pitchId)!.push(f);
+  }
+
+  const result: ScheduledFixture[] = [];
+  for (const [pitchId, pitchFixtures] of byPitch) {
+    const sorted = [...pitchFixtures].sort((a, b) => {
+      const groupCompare = (a.groupLabel ?? "").localeCompare(b.groupLabel ?? "");
+      if (groupCompare !== 0) return groupCompare;
+      return trailingRoundNumber(a.round) - trailingRoundNumber(b.round);
+    });
+    sorted.forEach((f, i) => {
+      result.push({ id: f.id, pitchId, scheduledAt: new Date(startAt.getTime() + i * slotMs).toISOString() });
+    });
+  }
+  return result;
+}
+
+// Bulk-assigns a pitch + kickoff time to every knockout fixture across
+// however many knockout competitions exist, given an explicit competition
+// play order and a pool of pitches to run them on in parallel. Matches are
+// ordered by competition (per competitionOrder), then by bracket_match_id
+// within a competition — brackets-manager assigns match ids sequentially
+// per round (verified when the bracket generator itself was built), so
+// ascending bracket_match_id is ascending round order without needing to
+// decode the human-readable round label. The ordered sequence is then
+// dealt round-robin across the pitch pool: with N pitches, the first N
+// matches (one per pitch) all start at startAt, the next N start one slot
+// later, and so on — correct because every match has the same fixed
+// duration, so this is equivalent to always picking whichever pitch frees
+// up soonest.
+export function scheduleKnockoutFixtures(
+  fixtures: { id: string; competitionId: string | null; bracketMatchId: number | null }[],
+  competitionOrder: string[],
+  pitchIds: string[],
+  startAt: Date,
+  matchMinutes: number,
+  gapMinutes: number,
+): ScheduledFixture[] {
+  if (pitchIds.length === 0) return [];
+  const slotMs = (matchMinutes + gapMinutes) * 60_000;
+  const orderIndex = new Map(competitionOrder.map((id, i) => [id, i]));
+
+  const sorted = [...fixtures].sort((a, b) => {
+    const aOrder = orderIndex.get(a.competitionId ?? "") ?? Number.MAX_SAFE_INTEGER;
+    const bOrder = orderIndex.get(b.competitionId ?? "") ?? Number.MAX_SAFE_INTEGER;
+    if (aOrder !== bOrder) return aOrder - bOrder;
+    return (a.bracketMatchId ?? 0) - (b.bracketMatchId ?? 0);
+  });
+
+  return sorted.map((f, i) => {
+    const pitchId = pitchIds[i % pitchIds.length];
+    const slotIndex = Math.floor(i / pitchIds.length);
+    return {
+      id: f.id,
+      pitchId,
+      scheduledAt: new Date(startAt.getTime() + slotIndex * slotMs).toISOString(),
+    };
+  });
+}

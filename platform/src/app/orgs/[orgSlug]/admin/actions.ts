@@ -3,7 +3,12 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getOrgIdBySlug, getTournamentBySlug } from "@/lib/tournaments";
-import { splitIntoGroups, generateRoundRobinFixtures } from "@/lib/scheduling";
+import {
+  splitIntoGroups,
+  generateRoundRobinFixtures,
+  scheduleGroupFixtures,
+  scheduleKnockoutFixtures,
+} from "@/lib/scheduling";
 import { persistGeneratedBracket } from "@/lib/bracket";
 import { getFixtures } from "@/lib/fixtures";
 import { allGroupsComplete, getGroupPositionEntrants } from "@/lib/progression";
@@ -535,6 +540,132 @@ export async function addPitch(
   if (error) {
     return { error: error.message };
   }
+
+  redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+}
+
+// Writes a batch of { id, pitchId, scheduledAt } computed by
+// lib/scheduling.ts's scheduleGroupFixtures/scheduleKnockoutFixtures as
+// individual updates — fine at the scale a single tournament's fixture
+// list runs to (tens of rows, not thousands), and keeps each row's write
+// independent rather than needing a single multi-row upsert statement.
+async function applySchedule(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  schedule: { id: string; pitchId: string; scheduledAt: string }[],
+): Promise<string | null> {
+  for (const s of schedule) {
+    const { error } = await supabase
+      .from("fixtures")
+      .update({ pitch_id: s.pitchId, scheduled_at: s.scheduledAt })
+      .eq("id", s.id);
+    if (error) return error.message;
+  }
+  return null;
+}
+
+export async function bulkScheduleGroups(
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  _prevState: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug))) {
+    return { error: "Not authorised." };
+  }
+
+  const matchMinutes = toIntOrNull(formData.get("matchMinutes")) ?? 0;
+  const gapMinutes = toIntOrNull(formData.get("gapMinutes")) ?? 0;
+  const startAtRaw = String(formData.get("startAt") ?? "").trim();
+  if (matchMinutes <= 0) return { error: "Match length must be a positive number of minutes." };
+  if (gapMinutes < 0) return { error: "Gap between matches can't be negative." };
+  if (!startAtRaw) return { error: "Choose a start time for group games." };
+  const startAt = new Date(startAtRaw);
+
+  const fixtures = await getFixtures(tournamentId);
+  const groupLabels = [...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null))];
+  if (groupLabels.length === 0) {
+    return { error: "No group fixtures to schedule yet — generate them first." };
+  }
+
+  const groupPitchIds: Record<string, string> = {};
+  for (const label of groupLabels) {
+    const pitchId = String(formData.get(`pitch_${label}`) ?? "").trim();
+    if (pitchId) groupPitchIds[label] = pitchId;
+  }
+  if (Object.keys(groupPitchIds).length === 0) {
+    return { error: "Assign at least one group to a pitch." };
+  }
+
+  const schedule = scheduleGroupFixtures(
+    fixtures.map((f) => ({ id: f.id, groupLabel: f.groupLabel, round: f.round })),
+    groupPitchIds,
+    startAt,
+    matchMinutes,
+    gapMinutes,
+  );
+
+  const supabase = await createClient();
+  const error = await applySchedule(supabase, schedule);
+  if (error) return { error };
+
+  redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+}
+
+export async function bulkScheduleKnockouts(
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  _prevState: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug))) {
+    return { error: "Not authorised." };
+  }
+
+  const matchMinutes = toIntOrNull(formData.get("matchMinutes")) ?? 0;
+  const gapMinutes = toIntOrNull(formData.get("gapMinutes")) ?? 0;
+  const startAtRaw = String(formData.get("startAt") ?? "").trim();
+  if (matchMinutes <= 0) return { error: "Match length must be a positive number of minutes." };
+  if (gapMinutes < 0) return { error: "Gap between matches can't be negative." };
+  if (!startAtRaw) return { error: "Choose a start time for knockout games." };
+  const startAt = new Date(startAtRaw);
+
+  const pitchIds = formData.getAll("pitchIds").map(String).filter(Boolean);
+  if (pitchIds.length === 0) {
+    return { error: "Select at least one pitch for knockout games." };
+  }
+
+  const fixtures = await getFixtures(tournamentId);
+  const knockoutFixtures = fixtures.filter((f) => f.isKnockout);
+  if (knockoutFixtures.length === 0) {
+    return { error: "No knockout fixtures to schedule yet — generate at least one bracket first." };
+  }
+
+  // Order competitions by the "order" field each was submitted with —
+  // competitions with no explicit order (or a feeder-fed one like Shield
+  // that hasn't generated yet, so has no fixtures at all here) just sort
+  // after everything else, by competitionId for a stable tie-break.
+  const competitionIds = [...new Set(knockoutFixtures.map((f) => f.competitionId).filter((id): id is string => id != null))];
+  const competitionOrder = [...competitionIds].sort((a, b) => {
+    const orderA = toIntOrNull(formData.get(`order_${a}`)) ?? Number.MAX_SAFE_INTEGER;
+    const orderB = toIntOrNull(formData.get(`order_${b}`)) ?? Number.MAX_SAFE_INTEGER;
+    if (orderA !== orderB) return orderA - orderB;
+    return a.localeCompare(b);
+  });
+
+  const schedule = scheduleKnockoutFixtures(
+    knockoutFixtures.map((f) => ({ id: f.id, competitionId: f.competitionId, bracketMatchId: f.bracketMatchId })),
+    competitionOrder,
+    pitchIds,
+    startAt,
+    matchMinutes,
+    gapMinutes,
+  );
+
+  const supabase = await createClient();
+  const error = await applySchedule(supabase, schedule);
+  if (error) return { error };
 
   redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
 }

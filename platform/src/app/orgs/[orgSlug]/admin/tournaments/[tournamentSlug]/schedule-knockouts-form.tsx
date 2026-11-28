@@ -1,0 +1,110 @@
+"use client";
+
+import { useActionState } from "react";
+import { bulkScheduleKnockouts, type FormState } from "../../actions";
+import type { Competition, Pitch } from "@/lib/tournaments";
+
+const initialState: FormState = { error: null };
+
+export function ScheduleKnockoutsForm({
+  tournamentId,
+  orgSlug,
+  tournamentSlug,
+  competitions,
+  pitches,
+}: {
+  tournamentId: string;
+  orgSlug: string;
+  tournamentSlug: string;
+  competitions: Competition[];
+  pitches: Pitch[];
+}) {
+  const boundAction = bulkScheduleKnockouts.bind(null, tournamentId, orgSlug, tournamentSlug);
+  const [state, formAction, pending] = useActionState(boundAction, initialState);
+
+  if (competitions.length === 0) {
+    return <p className="text-xs text-zinc-500">Add a competition first.</p>;
+  }
+  if (pitches.length === 0) {
+    return <p className="text-xs text-zinc-500">Add a pitch first.</p>;
+  }
+
+  return (
+    <form action={formAction} className="flex flex-col gap-3 rounded border border-zinc-200 p-3">
+      <p className="text-sm font-medium">Schedule knockout games</p>
+      <div className="flex flex-wrap items-end gap-2 text-sm">
+        <label className="flex flex-col gap-1">
+          Match length (min)
+          <input
+            name="matchMinutes"
+            type="number"
+            min={1}
+            defaultValue={20}
+            required
+            className="w-24 rounded border border-zinc-300 px-2 py-1"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          Gap between matches (min)
+          <input
+            name="gapMinutes"
+            type="number"
+            min={0}
+            defaultValue={5}
+            required
+            className="w-24 rounded border border-zinc-300 px-2 py-1"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          Knockout games start
+          <input name="startAt" type="datetime-local" required className="rounded border border-zinc-300 px-2 py-1" />
+        </label>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-zinc-500">
+          Which pitches run knockout games (used in parallel — one match per pitch per time slot)?
+        </p>
+        <div className="flex flex-wrap gap-3 text-sm">
+          {pitches.map((p) => (
+            <label key={p.id} className="flex items-center gap-1">
+              <input type="checkbox" name="pitchIds" value={p.id} defaultChecked />
+              {p.name}
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {competitions.length > 1 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs text-zinc-500">
+            Play order when more than one competition is going — lower number plays first (e.g.
+            Championship = 1, Plate = 2). A competition that fills in later (like Shield, once
+            generated) can be scheduled again on its own once it exists.
+          </p>
+          {competitions.map((c, i) => (
+            <label key={c.id} className="flex items-center gap-2 text-sm">
+              <span className="w-32">{c.name}</span>
+              <input
+                name={`order_${c.id}`}
+                type="number"
+                min={1}
+                defaultValue={i + 1}
+                className="w-16 rounded border border-zinc-300 px-2 py-1"
+              />
+            </label>
+          ))}
+        </div>
+      )}
+
+      <button
+        type="submit"
+        disabled={pending}
+        className="w-fit rounded border border-zinc-300 px-2 py-1 text-sm"
+      >
+        {pending ? "Scheduling…" : "Schedule all knockout fixtures"}
+      </button>
+      {state.error && <p className="text-xs text-red-600">{state.error}</p>}
+    </form>
+  );
+}
