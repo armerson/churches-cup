@@ -254,6 +254,22 @@ export async function createTestRegistrations(
     return { error: "Not signed in." };
   }
 
+  // Refuse a second generate for the same tournament rather than silently
+  // adding more teams on top — a double-click or a retried request after
+  // an apparent error (e.g. a stale schema cache) would otherwise produce
+  // 2x the teams requested, each batch seeded from the same "next free
+  // number" snapshot before either had inserted anything.
+  const { count: existingTestCount } = await supabase
+    .from("registrations")
+    .select("team_id, teams!inner(is_test)", { count: "exact", head: true })
+    .eq("tournament_id", tournamentId)
+    .eq("teams.is_test", true);
+  if (existingTestCount && existingTestCount > 0) {
+    return {
+      error: `This tournament already has ${existingTestCount} test team(s) registered — use "Clear test data" first if you want a different number.`,
+    };
+  }
+
   // Find a free "Test Team N" range so repeated previews don't collide
   // with whatever the last preview's clear step may have missed.
   const { data: existing } = await supabase
