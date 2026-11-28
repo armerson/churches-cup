@@ -126,15 +126,63 @@ pages keep their own name/colours within it. Pieces:
   behind their own `<Suspense>` boundary so one slow query doesn't block
   the others — same pattern as every other dynamic read in this app.
 
+**Push notifications** — built, with one real trigger wired up:
+
+- `supabase/migrations/20261129100000_push_subscriptions.sql` —
+  `push_subscriptions` (user_id, endpoint, p256dh, auth_key), RLS'd so a
+  user can only read/insert/delete their own rows (`for all using/with
+  check (user_id = auth.uid())`), plus the explicit `grant ... to
+  authenticated` this project's Data API needs on top of that (see the
+  "blind spot" note above). Verified locally the same way as every other
+  migration: Alice can insert/see only her own row, Bob can see only his,
+  Bob's insert forged as Alice is rejected by RLS, and Bob's delete of
+  Alice's row affects zero rows — all four checked with real
+  `set role authenticated` queries, not just read as SQL text.
+- `lib/push.ts` — `subscribeToPush`/`unsubscribeFromPush` (RLS-respecting,
+  called from the client via `app/push-actions.ts`'s server actions) and
+  `sendPushToUsers(userIds, payload)`, which uses the service-role client
+  (same "trusted consequence of an already-authorized action" pattern as
+  `advanceBracket()`) to fan a notification out to every subscription for
+  those users via the `web-push` package, deleting any subscription the
+  push service reports as gone (404/410) and swallowing any other
+  delivery failure rather than letting it fail the action that triggered
+  it. `getTournamentAudienceUserIds(tournamentId)` resolves "everyone
+  with a stake in this tournament" (every registered team's
+  owner + managers) for tournament-wide sends. The full
+  VAPID-sign → encrypt → HTTPS-POST path was exercised against a real
+  (if fake) push endpoint with a genuine P-256 keypair, confirming a
+  410 response is both received and would be handled correctly — real
+  delivery to a real browser subscription hasn't been exercised (there's
+  no headless browser push receiver in this environment), only the
+  server-side half of the protocol.
+- `app/push-notifications-button.tsx` — the client-side "enable
+  notifications" control on the home hub: requests permission, calls
+  `pushManager.subscribe()` with the VAPID public key, stores the result.
+  Degrades to rendering nothing if push isn't supported or
+  `NEXT_PUBLIC_VAPID_PUBLIC_KEY` isn't configured, rather than showing a
+  broken control.
+- `public/sw.js` gained `push` (shows a notification from the JSON
+  payload) and `notificationclick` (focuses an existing tab on the
+  target URL, or opens one) handlers.
+- **The one wired-up trigger**: posting an announcement
+  (`postNotice` in `orgs/[orgSlug]/admin/actions.ts`) now also pushes to
+  that tournament's whole audience, best-effort, after the notice insert
+  has already succeeded. Other plausible triggers (a score being
+  confirmed, a kickoff reminder) are NOT wired up yet — deliberately
+  only one trigger this slice, to verify the whole pipeline on a real
+  case rather than wiring several at once untested.
+- `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`
+  need generating per-environment (`npx web-push generate-vapid-keys`)
+  — see `.env.local.example`. Never reuse a keypair across environments.
+
 **Deliberately deferred, not forgotten** (next slices, not built this
 time — see "Never attempt the whole brief in one slice" below):
 
-- **Push notifications.** No infrastructure at all yet — no subscription
-  storage, no Web Push keys, no server-side send path. This needs its
-  own schema (a `push_subscriptions` table, RLS'd to its own user) and a
-  real decision about delivery triggers (fixture confirmed? kickoff
-  reminder? announcement posted?) before it's worth building, not just a
-  `Notification.requestPermission()` call.
+- **More push triggers.** Score confirmations, kickoff reminders, and a
+  per-user notification-preferences UI (which triggers someone actually
+  wants) are all natural next steps now the infrastructure exists —
+  deliberately not all added in the same slice as the infrastructure
+  itself.
 - **Configurable promotional section.** `PromoSection` in `page.tsx` is a
   hard-coded placeholder, not wired to a database table — it exists so
   the hub's layout has a settled position for it. A real version needs

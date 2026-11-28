@@ -6,6 +6,7 @@ import { getMyRegistrations } from "@/lib/rosters";
 import { listPublicTournaments } from "@/lib/tournaments";
 import { signOut } from "./(auth)/actions";
 import { RecoveryRedirect } from "./recovery-redirect";
+import { PushNotificationsButton } from "./push-notifications-button";
 
 export default function Home() {
   return (
@@ -50,6 +51,8 @@ async function SessionPanel() {
   return (
     <div className="flex w-full flex-col gap-6">
       <p className="text-sm text-zinc-500">Signed in as {user.email}</p>
+
+      <PushNotificationsButton />
 
       <Suspense fallback={<HubSkeleton title="My tournaments" />}>
         <MyTournaments />

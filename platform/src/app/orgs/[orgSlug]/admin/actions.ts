@@ -14,6 +14,7 @@ import { getFixtures } from "@/lib/fixtures";
 import { allGroupsComplete, getGroupPositionEntrants } from "@/lib/progression";
 import { isOrgAdmin } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getTournamentAudienceUserIds, sendPushToUsers } from "@/lib/push";
 
 export type FormState = { error: string | null };
 
@@ -704,6 +705,18 @@ export async function postNotice(
   if (error) {
     return { error: error.message };
   }
+
+  // Best-effort push to everyone with a stake in this tournament (team
+  // owners/managers who've registered) — the trusted consequence of the
+  // insert above having already succeeded under this admin's own RLS
+  // checks, same pattern as advanceBracket()'s use of the service-role
+  // client. Never blocks or fails the notice itself (see sendPushToUsers).
+  const audience = await getTournamentAudienceUserIds(tournamentId);
+  await sendPushToUsers(audience, {
+    title: "New announcement",
+    body: message,
+    url: `/tournaments/${orgSlug}/${tournamentSlug}/fixtures`,
+  });
 
   redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
 }

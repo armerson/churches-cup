@@ -56,6 +56,17 @@ the fragment before rendering the password form.
 After changing Supabase's Site URL, request a fresh reset email: links already
 sent still contain their original redirect address.
 
+## Push notifications
+
+Apply `supabase/migrations/20261129100000_push_subscriptions.sql` in the
+hosted project's SQL Editor, then generate a VAPID keypair for this
+environment with `npx web-push generate-vapid-keys` and set
+`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` in
+Vercel (see `.env.local.example`). Never reuse a keypair across
+environments — the public key is what every subscribed browser's push
+registration is tied to, so rotating it invalidates existing
+subscriptions.
+
 ## Team creation permissions
 
 If the existing hosted schema reports `permission denied for table teams`,

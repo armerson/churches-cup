@@ -99,3 +99,41 @@ self.addEventListener("fetch", (event) => {
     })(),
   );
 });
+
+// Web Push payloads are sent as plain JSON text (see lib/push.ts's
+// sendPushToUsers) — { title, body, url? }. `url` is where
+// notificationclick below should take the user; falls back to the
+// installed app's root if the payload didn't include one.
+self.addEventListener("push", (event) => {
+  let payload = { title: "Ambassadors Tournaments", body: "" };
+  try {
+    if (event.data) payload = { ...payload, ...event.data.json() };
+  } catch {
+    // Non-JSON payload — show the fallback title/body above rather than
+    // failing to display a notification at all.
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      data: { url: payload.url || "/" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = event.notification.data?.url || "/";
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window" });
+      const existing = windows.find((w) => new URL(w.url).pathname === new URL(targetUrl, self.location.origin).pathname);
+      if (existing) {
+        await existing.focus();
+        return;
+      }
+      await self.clients.openWindow(targetUrl);
+    })(),
+  );
+});
