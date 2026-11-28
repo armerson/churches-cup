@@ -1,13 +1,15 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import {
-  submitScore,
-  confirmScore,
-  disputeScore,
-  initialScoreActionState,
-} from "./actions";
+import { submitScore, confirmScore, disputeScore, type ScoreActionState } from "./actions";
 import type { FixtureWithTeams } from "@/lib/fixtures";
+
+// Defined here, not re-exported from actions.ts — a "use server" file may
+// only export async functions; exporting this plain object from there
+// crashed the module at runtime ("A 'use server' file can only export
+// async functions, found object"), the actual cause of the "server
+// error" seen when submitting a group-stage score.
+const initialScoreActionState: ScoreActionState = { error: null };
 
 // `canAct` = the current user manages one of the two teams or administers
 // the tournament — a UI convenience only. It deliberately doesn't try to

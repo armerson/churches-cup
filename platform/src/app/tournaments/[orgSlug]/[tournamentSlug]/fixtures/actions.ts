@@ -6,9 +6,6 @@ import { advanceBracket } from "@/lib/bracket";
 
 export type ScoreActionState = { error: string | null };
 
-const initialState: ScoreActionState = { error: null };
-export { initialState as initialScoreActionState };
-
 // These three redirect back to the same fixtures page on success instead
 // of just returning a "success" flag for the client to render inline.
 // Every other mutation in this app does the same (redirect after a
