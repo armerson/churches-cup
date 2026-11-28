@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { advanceBracket } from "@/lib/bracket";
+import { advanceBracket, maybeAutoGenerateGroupFedCompetitions } from "@/lib/bracket";
 import { isOrgAdmin } from "@/lib/orgs";
 
 export type ScoreActionState = { error: string | null };
@@ -89,6 +89,18 @@ export async function confirmScore(
   // trusted consequence of the RLS-checked confirm above succeeding — see
   // lib/bracket.ts. A no-op for round-robin fixtures (no bracket_match_id).
   await advanceBracket(fixtureId);
+
+  // A no-op for a knockout fixture (its competition already has no group
+  // position to seed from) — only matters the moment a GROUP fixture
+  // confirmation completes the very last group, which is exactly when a
+  // direct group-fed competition (Championship, Plate — anything without
+  // its own feeder) becomes generatable. See lib/bracket.ts for why this
+  // exists: it used to need a manual "Generate knockout bracket" click
+  // every time, easy to forget.
+  const { data: fixture } = await supabase.from("fixtures").select("tournament_id").eq("id", fixtureId).maybeSingle();
+  if (fixture?.tournament_id) {
+    await maybeAutoGenerateGroupFedCompetitions(fixture.tournament_id);
+  }
 
   redirect(`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`);
 }
@@ -183,6 +195,15 @@ export async function adminSetScore(
   }
 
   await advanceBracket(fixtureId);
+
+  const { data: fixtureRow } = await supabase
+    .from("fixtures")
+    .select("tournament_id")
+    .eq("id", fixtureId)
+    .maybeSingle();
+  if (fixtureRow?.tournament_id) {
+    await maybeAutoGenerateGroupFedCompetitions(fixtureRow.tournament_id);
+  }
 
   redirect(`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`);
 }

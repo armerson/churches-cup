@@ -6,6 +6,7 @@ import { createAdminClient } from "./supabase/admin";
 import { getFixtures } from "./fixtures";
 import {
   allGroupsComplete,
+  getGroupPositionEntrants,
   getGroupPositionEntrantsWithGroup,
   buildGroupMembership,
   type GroupedEntrant,
@@ -182,6 +183,50 @@ function getRoundOneLosers(
     if (regId) losers.push(regId);
   }
   return { complete: true, loserRegistrationIds: losers };
+}
+
+// Called after any GROUP-stage score is confirmed — generates any
+// competition seeded directly from group positions and with no feeder of
+// its own (Championship, Plate: anything that doesn't need to wait on
+// another competition's results) the moment every group has finished,
+// instead of requiring an admin to notice that and click "Generate
+// knockout bracket" themselves. A competition with a feeder (Shield)
+// isn't a candidate here at all — it's handled entirely by
+// maybeAutoGenerateFeederCompetitions below, triggered by a KNOCKOUT
+// score instead. Idempotent via persistGeneratedBracket (checked here too
+// via bracket_stages, to skip the fixtures fetch entirely when there's
+// nothing left to generate), and a no-op for a tournament with no
+// group-fed competitions at all.
+export async function maybeAutoGenerateGroupFedCompetitions(tournamentId: string): Promise<void> {
+  const admin = createAdminClient();
+  const { data: candidates } = await admin
+    .from("competitions")
+    .select("id, name, advance_from_position_start, advance_from_position_end")
+    .eq("tournament_id", tournamentId)
+    .is("feeder_competition_id", null)
+    .not("advance_from_position_start", "is", null);
+
+  if (!candidates || candidates.length === 0) return;
+
+  const { data: alreadyGenerated } = await admin
+    .from("bracket_stages")
+    .select("competition_id")
+    .in("competition_id", candidates.map((c) => c.id));
+  const generatedIds = new Set((alreadyGenerated ?? []).map((r) => r.competition_id));
+  const pending = candidates.filter((c) => !generatedIds.has(c.id));
+  if (pending.length === 0) return;
+
+  const fixtures = await getFixtures(tournamentId, admin);
+  if (!allGroupsComplete(fixtures)) return;
+
+  for (const c of pending) {
+    const entrants = getGroupPositionEntrants(
+      fixtures,
+      c.advance_from_position_start!,
+      c.advance_from_position_end!,
+    );
+    await persistGeneratedBracket(tournamentId, c.id, c.name, entrants);
+  }
 }
 
 // Called at the end of advanceBracket, every time a bracket's state
