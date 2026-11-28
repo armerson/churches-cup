@@ -41,6 +41,33 @@ async function AdminContent({ params }: Props) {
   const fixtures = await getFixtures(tournament.id);
   const groupLabels = [...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null))];
 
+  // "What time does this actually finish?" — the last kickoff among
+  // already-scheduled fixtures, split by group stage vs. each knockout
+  // competition (so scheduling Shield's later slot doesn't get read as
+  // "the tournament now finishes later" when Championship/Plate already
+  // finished earlier in the day). Match length isn't stored per fixture,
+  // so this is kickoff time only — add whatever length you scheduled
+  // with to get an actual finish time.
+  function latestKickoff(fs: typeof fixtures): string | null {
+    const times = fs.map((f) => f.scheduledAt).filter((t): t is string => t != null);
+    if (times.length === 0) return null;
+    const latest = times.reduce((a, b) => (a > b ? a : b));
+    return new Date(latest).toLocaleString(undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+  const lastGroupKickoff = latestKickoff(fixtures.filter((f) => !f.isKnockout));
+  const lastKickoffByCompetition = tournament.competitions
+    .map((c) => ({
+      name: c.name,
+      lastKickoff: latestKickoff(fixtures.filter((f) => f.isKnockout && f.competitionId === c.id)),
+    }))
+    .filter((c) => c.lastKickoff != null);
+
   return (
     <>
       <div className="flex flex-col gap-1">
@@ -149,6 +176,14 @@ async function AdminContent({ params }: Props) {
 
       <section className="flex flex-col gap-2">
         <h2 className="font-medium">Fixtures</h2>
+        {(lastGroupKickoff || lastKickoffByCompetition.length > 0) && (
+          <p className="text-xs text-zinc-500">
+            Last scheduled kickoff —
+            {lastGroupKickoff && ` groups: ${lastGroupKickoff}`}
+            {lastKickoffByCompetition.map((c) => ` · ${c.name}: ${c.lastKickoff}`).join("")}
+            {" "}(add your match length to get the actual finish time)
+          </p>
+        )}
         <GenerateFixturesForm
           tournamentId={tournament.id}
           orgSlug={orgSlug}

@@ -636,10 +636,22 @@ export async function bulkScheduleKnockouts(
     return { error: "Select at least one pitch for knockout games." };
   }
 
+  // Which competitions this particular scheduling pass applies to —
+  // deliberately NOT "every knockout fixture in the tournament" by
+  // default. Re-running this once Shield exists needs to slot Shield in
+  // on its own, without recomputing times for Championship/Plate matches
+  // that may already have been played.
+  const selectedCompetitionIds = new Set(formData.getAll("competitionIds").map(String).filter(Boolean));
+  if (selectedCompetitionIds.size === 0) {
+    return { error: "Select at least one competition to schedule." };
+  }
+
   const fixtures = await getFixtures(tournamentId);
-  const knockoutFixtures = fixtures.filter((f) => f.isKnockout);
+  const knockoutFixtures = fixtures.filter(
+    (f) => f.isKnockout && f.competitionId != null && selectedCompetitionIds.has(f.competitionId),
+  );
   if (knockoutFixtures.length === 0) {
-    return { error: "No knockout fixtures to schedule yet — generate at least one bracket first." };
+    return { error: "No knockout fixtures to schedule yet for the selected competition(s)." };
   }
 
   // Order competitions by the "order" field each was submitted with —

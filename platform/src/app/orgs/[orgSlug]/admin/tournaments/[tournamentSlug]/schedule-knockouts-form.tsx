@@ -75,27 +75,33 @@ export function ScheduleKnockoutsForm({
         </div>
       </div>
 
-      {competitions.length > 1 && (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-zinc-500">
-            Play order when more than one competition is going — lower number plays first (e.g.
-            Championship = 1, Plate = 2). A competition that fills in later (like Shield, once
-            generated) can be scheduled again on its own once it exists.
-          </p>
-          {competitions.map((c, i) => (
-            <label key={c.id} className="flex items-center gap-2 text-sm">
-              <span className="w-32">{c.name}</span>
-              <input
-                name={`order_${c.id}`}
-                type="number"
-                min={1}
-                defaultValue={i + 1}
-                className="w-16 rounded border border-zinc-300 px-2 py-1"
-              />
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-zinc-500">
+          Which competition(s) does this scheduling pass cover? Uncheck one to leave its
+          already-set times alone — useful once Shield fills in later and you want to schedule
+          just that, without recomputing times for Championship/Plate matches already played.
+        </p>
+        {competitions.map((c, i) => (
+          <div key={c.id} className="flex items-center gap-2 text-sm">
+            <label className="flex w-40 items-center gap-2">
+              <input type="checkbox" name="competitionIds" value={c.id} defaultChecked />
+              {c.name}
             </label>
-          ))}
-        </div>
-      )}
+            {competitions.length > 1 && (
+              <label className="flex items-center gap-1 text-xs text-zinc-500">
+                Play order
+                <input
+                  name={`order_${c.id}`}
+                  type="number"
+                  min={1}
+                  defaultValue={i + 1}
+                  className="w-14 rounded border border-zinc-300 px-2 py-1"
+                />
+              </label>
+            )}
+          </div>
+        ))}
+      </div>
 
       <button
         type="submit"
