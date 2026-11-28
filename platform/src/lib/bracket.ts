@@ -188,6 +188,7 @@ function getRoundOneLosers(
 // a no-op for the common case of no dependents.
 async function maybeAutoGenerateFeederCompetitions(
   feederCompetitionId: string,
+  tournamentId: string,
   feederData: Database,
   feederParticipantMap: (string | null)[],
 ): Promise<void> {
@@ -195,7 +196,8 @@ async function maybeAutoGenerateFeederCompetitions(
   const { data: dependents } = await admin
     .from("competitions")
     .select("id, name, tournament_id, advance_from_position_start, advance_from_position_end")
-    .eq("feeder_competition_id", feederCompetitionId);
+    .eq("feeder_competition_id", feederCompetitionId)
+    .eq("tournament_id", tournamentId);
 
   if (!dependents || dependents.length === 0) return;
 
@@ -231,7 +233,7 @@ export async function advanceBracket(fixtureId: string): Promise<void> {
 
   const { data: fixture } = await admin
     .from("fixtures")
-    .select("competition_id, bracket_match_id")
+    .select("tournament_id, competition_id, bracket_match_id")
     .eq("id", fixtureId)
     .maybeSingle();
 
@@ -302,5 +304,5 @@ export async function advanceBracket(fixtureId: string): Promise<void> {
       .eq("bracket_match_id", m.id as number);
   }
 
-  await maybeAutoGenerateFeederCompetitions(fixture.competition_id, newData, participantMap);
+  await maybeAutoGenerateFeederCompetitions(fixture.competition_id, fixture.tournament_id, newData, participantMap);
 }

@@ -1,10 +1,14 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 // Per-request client — reads the session cookie, so every caller must sit
 // behind a Suspense boundary (see src/lib/auth.ts) under Cache Components.
 export async function createClient() {
+  // Supabase starts session initialization (including Date.now()) when its
+  // client is constructed. Keep that work out of the prerendering phase.
+  await connection();
   const cookieStore = await cookies();
 
   return createServerClient(
