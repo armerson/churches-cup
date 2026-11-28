@@ -4,6 +4,7 @@ import { getTournamentBySlug, listPitches, type Pitch } from "@/lib/tournaments"
 import { getFixtures, calculateStandings, type FixtureWithTeams } from "@/lib/fixtures";
 import { getMyTeams } from "@/lib/teams";
 import { getRostersByRegistrationIds, type RosterPlayer } from "@/lib/rosters";
+import { getGroupProgress } from "@/lib/progression";
 import { isOrgAdmin } from "@/lib/orgs";
 import { FixtureControls } from "./fixture-controls";
 
@@ -46,6 +47,23 @@ function scorerSummary(names: string[]): string | null {
   return [...counts.entries()].map(([name, n]) => (n > 1 ? `${name} (${n})` : name)).join(", ");
 }
 
+// 1 = team1 won, 2 = team2 won, null = no decided winner yet (not played,
+// or a group-stage draw, which is a valid result with no "winner").
+function winningSide(fixture: FixtureWithTeams): 1 | 2 | null {
+  const score = fixture.score;
+  if (!score || score.status !== "confirmed" || score.score1 == null || score.score2 == null) return null;
+  if (score.score1 !== score.score2) return score.score1 > score.score2 ? 1 : 2;
+  if (score.penScore1 != null && score.penScore2 != null && score.penScore1 !== score.penScore2) {
+    return score.penScore1 > score.penScore2 ? 1 : 2;
+  }
+  return null;
+}
+
+function teamNameClass(side: 1 | 2, winner: 1 | 2 | null): string {
+  if (winner == null) return "";
+  return side === winner ? "font-semibold text-green-700" : "text-zinc-400 line-through";
+}
+
 function FixtureList({ fixtures, myTeamIds, isAdmin, pitches, rosters, orgSlug, tournamentSlug }: FixtureListProps) {
   return (
     <ul className="flex flex-col gap-2">
@@ -56,19 +74,35 @@ function FixtureList({ fixtures, myTeamIds, isAdmin, pitches, rosters, orgSlug, 
         const kickoff = formatKickoff(fixture.scheduledAt);
         const scorers1 = fixture.score ? scorerSummary(fixture.score.scorers1) : null;
         const scorers2 = fixture.score ? scorerSummary(fixture.score.scorers2) : null;
+        const winner = winningSide(fixture);
+        const scoreText =
+          fixture.score?.score1 != null && fixture.score?.score2 != null
+            ? `${fixture.score.score1}-${fixture.score.score2}` +
+              (fixture.score.penScore1 != null && fixture.score.penScore2 != null
+                ? ` (pens ${fixture.score.penScore1}-${fixture.score.penScore2})`
+                : "") +
+              ` (${fixture.score.status})`
+            : "Not played";
         return (
           <li key={fixture.id} className="flex flex-col gap-2 rounded border border-zinc-200 px-3 py-2 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>{fixture.team1Name} vs {fixture.team2Name}</span>
-              <span className="text-xs text-zinc-500">
-                {fixture.score
-                  ? `${fixture.score.score1}-${fixture.score.score2} (${fixture.score.status})`
-                  : "Not played"}
+              <span>
+                <span className={teamNameClass(1, winner)}>{fixture.team1Name}</span> vs{" "}
+                <span className={teamNameClass(2, winner)}>{fixture.team2Name}</span>
               </span>
+              <span className="text-xs text-zinc-500">{scoreText}</span>
             </div>
             {(fixture.pitchName || kickoff) && (
-              <p className="text-xs text-zinc-500">
-                {[fixture.pitchName, kickoff].filter(Boolean).join(" · ")}
+              <p className="flex items-center gap-1 text-xs text-zinc-500">
+                {fixture.pitchName && (
+                  <span
+                    className="rounded-full border px-2 py-0.5 font-medium"
+                    style={{ backgroundColor: fixture.pitchColour ?? undefined }}
+                  >
+                    {fixture.pitchName}
+                  </span>
+                )}
+                {kickoff}
               </p>
             )}
             {(scorers1 || scorers2) && (
@@ -114,6 +148,7 @@ async function FixturesContent({ params }: Props) {
   const rosters = await getRostersByRegistrationIds(registrationIds);
   const myTeamIds = new Set(myTeams.map(team => team.id));
   const listProps = { myTeamIds, isAdmin, pitches, rosters, orgSlug, tournamentSlug };
+  const groupProgress = getGroupProgress(fixtures);
   const groupFixtures = fixtures.filter(fixture => !fixture.isKnockout && fixture.groupLabel);
   const groupLabels = [...new Set(groupFixtures.map(fixture => fixture.groupLabel!))];
   const otherFixtures = fixtures.filter(fixture => !fixture.isKnockout && !fixture.groupLabel);
@@ -138,6 +173,20 @@ async function FixturesContent({ params }: Props) {
           <a href="#knockout" className="underline">Knockout fixtures ({knockoutFixtures.length})</a>
           <a href="#groups" className="underline">Group stage</a>
         </nav>
+      )}
+
+      {knockoutFixtures.length > 0 && !groupProgress.complete && groupProgress.totalNeeded > 0 && (
+        <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <strong>Group stage in progress</strong> — {groupProgress.totalDone} of {groupProgress.totalNeeded}{" "}
+          games confirmed. Knockout fixtures still to be decided will fill in once their groups finish.
+          {groupProgress.incompleteGroups.length > 0 && (
+            <span className="mt-1 block text-xs text-amber-700">
+              {groupProgress.incompleteGroups
+                .map((g) => `Group ${g.groupLabel}: ${g.done}/${g.needed}`)
+                .join(" · ")}
+            </span>
+          )}
+        </p>
       )}
 
       {knockoutFixtures.length > 0 && (

@@ -5,6 +5,8 @@ import { createClient } from "./supabase/server";
 export type FixtureScore = {
   score1: number | null;
   score2: number | null;
+  penScore1: number | null;
+  penScore2: number | null;
   status: "pending" | "confirmed" | "disputed";
   submittedBy: string | null;
   disputeNote: string | null;
@@ -37,6 +39,7 @@ export type FixtureWithTeams = {
   score: FixtureScore | null;
   pitchId: string | null;
   pitchName: string | null;
+  pitchColour: string | null;
   // ISO string (timestamptz), or null if not yet scheduled.
   scheduledAt: string | null;
 };
@@ -57,10 +60,10 @@ export async function getFixtures(
     .select(
       `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at,
        competition:competitions(name),
-       pitch:pitches(name),
+       pitch:pitches(name, colour),
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
-       scores(score1, score2, status, submitted_by, dispute_note, scorers1, scorers2)`,
+       scores(score1, score2, pen_score1, pen_score2, status, submitted_by, dispute_note, scorers1, scorers2)`,
     )
     .eq("tournament_id", tournamentId)
     .order("group_label", { ascending: true })
@@ -87,6 +90,7 @@ export async function getFixtures(
         groupLabel: row.group_label,
         pitchId: row.pitch_id,
         pitchName: pitch?.name ?? null,
+        pitchColour: pitch?.colour ?? null,
         scheduledAt: row.scheduled_at,
         team1Name: team1Info?.name ?? "TBD",
         team2Name: team2Info?.name ?? "TBD",
@@ -99,6 +103,8 @@ export async function getFixtures(
           ? {
               score1: scoreRow.score1,
               score2: scoreRow.score2,
+              penScore1: scoreRow.pen_score1,
+              penScore2: scoreRow.pen_score2,
               status: scoreRow.status,
               submittedBy: scoreRow.submitted_by,
               disputeNote: scoreRow.dispute_note,

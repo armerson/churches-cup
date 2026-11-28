@@ -26,6 +26,46 @@ export function allGroupsComplete(fixtures: FixtureWithTeams[]): boolean {
   );
 }
 
+export type GroupProgress = {
+  totalDone: number;
+  totalNeeded: number;
+  complete: boolean;
+  incompleteGroups: { groupLabel: string; done: number; needed: number }[];
+};
+
+// "X of Y group games confirmed", plus which groups aren't finished yet —
+// the player-facing equivalent of allGroupsComplete() above, for a banner
+// rather than a gate. A group of N teams needs N*(N-1)/2 round-robin
+// games; "done" counts confirmed fixtures in that group directly (not
+// derived from `played` counts) so a group that's still mid-round-robin
+// shows a sensible partial count instead of needing every game finished
+// before contributing anything.
+export function getGroupProgress(fixtures: FixtureWithTeams[]): GroupProgress {
+  const groupLabels = [
+    ...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null)),
+  ];
+
+  let totalDone = 0;
+  let totalNeeded = 0;
+  const incompleteGroups: GroupProgress["incompleteGroups"] = [];
+
+  for (const groupLabel of groupLabels) {
+    const groupFixtures = fixtures.filter((f) => f.groupLabel === groupLabel);
+    const needed = groupFixtures.length; // every round-robin fixture generated for this group
+    const done = groupFixtures.filter((f) => f.score?.status === "confirmed").length;
+    totalDone += done;
+    totalNeeded += needed;
+    if (done < needed) incompleteGroups.push({ groupLabel, done, needed });
+  }
+
+  return {
+    totalDone,
+    totalNeeded,
+    complete: totalNeeded > 0 && totalDone >= totalNeeded,
+    incompleteGroups,
+  };
+}
+
 export type GroupedEntrant = { registrationId: string; groupLabel: string };
 
 function entrantsAtPosition(fixtures: FixtureWithTeams[], position: number): GroupedEntrant[] {
