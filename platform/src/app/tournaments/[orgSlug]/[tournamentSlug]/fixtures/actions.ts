@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { advanceBracket } from "@/lib/bracket";
+import { isOrgAdmin } from "@/lib/orgs";
 
 export type ScoreActionState = { error: string | null };
 
@@ -109,5 +110,79 @@ export async function disputeScore(
   if (error) {
     return { error: error.message };
   }
+  redirect(`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`);
+}
+
+// A tournament admin's direct override — unlike submit/confirm/dispute
+// above, this works on a fixture in ANY score state, including a
+// confirmed or disputed one, since the whole point is to let an admin
+// fix a wrong or stuck result (e.g. an accidental dispute with no way
+// back, or a dispute that's been resolved in person). The "scores" RLS
+// policy already permits a tournament admin a direct write regardless of
+// status ("tournament admins manage scores directly") — this re-checks
+// explicitly rather than relying on that alone, same reasoning as every
+// other admin-only action in this app. Always sets status to 'confirmed'
+// (an override is itself the resolution), and re-runs advanceBracket so
+// a corrected knockout result actually propagates — closing the gap
+// noted in AGENTS.md where a direct score edit never used to do that.
+export async function adminSetScore(
+  fixtureId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  _prevState: ScoreActionState,
+  formData: FormData,
+): Promise<ScoreActionState> {
+  if (!(await isOrgAdmin(orgSlug))) {
+    return { error: "Not authorised." };
+  }
+
+  const score1 = Number.parseInt(String(formData.get("score1") ?? ""), 10);
+  const score2 = Number.parseInt(String(formData.get("score2") ?? ""), 10);
+  const penRaw1 = String(formData.get("penScore1") ?? "").trim();
+  const penRaw2 = String(formData.get("penScore2") ?? "").trim();
+  const penScore1 = penRaw1 ? Number.parseInt(penRaw1, 10) : null;
+  const penScore2 = penRaw2 ? Number.parseInt(penRaw2, 10) : null;
+
+  if (!Number.isFinite(score1) || !Number.isFinite(score2) || score1 < 0 || score2 < 0) {
+    return { error: "Enter both scores." };
+  }
+
+  const supabase = await createClient();
+
+  if (score1 === score2 && penScore1 === penScore2) {
+    const { data: fixture } = await supabase
+      .from("fixtures")
+      .select("bracket_match_id")
+      .eq("id", fixtureId)
+      .maybeSingle();
+    if (fixture?.bracket_match_id != null) {
+      return { error: "Scores are level — enter a penalty shootout result to decide a winner." };
+    }
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const { error } = await supabase.from("scores").upsert(
+    {
+      fixture_id: fixtureId,
+      score1,
+      score2,
+      pen_score1: penScore1,
+      pen_score2: penScore2,
+      status: "confirmed",
+      submitted_by: user?.id ?? null,
+      confirmed_by: user?.id ?? null,
+      dispute_note: null,
+    },
+    { onConflict: "fixture_id" },
+  );
+  if (error) {
+    return { error: error.message };
+  }
+
+  await advanceBracket(fixtureId);
+
   redirect(`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`);
 }

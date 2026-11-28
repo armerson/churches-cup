@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getTournamentBySlug } from "@/lib/tournaments";
 import { getFixtures, calculateStandings } from "@/lib/fixtures";
 import { getMyTeams } from "@/lib/teams";
+import { isOrgAdmin } from "@/lib/orgs";
 import { FixtureControls } from "./fixture-controls";
 
 type Props = { params: Promise<{ orgSlug: string; tournamentSlug: string }> };
@@ -22,9 +23,10 @@ async function FixturesContent({ params }: Props) {
   const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
   if (!tournament) notFound();
 
-  const [fixtures, myTeams] = await Promise.all([
+  const [fixtures, myTeams, isAdmin] = await Promise.all([
     getFixtures(tournament.id),
     getMyTeams(),
+    isOrgAdmin(orgSlug),
   ]);
   const myTeamIds = new Set(myTeams.map((t) => t.id));
 
@@ -95,9 +97,13 @@ async function FixturesContent({ params }: Props) {
                           : "Not played"}
                       </span>
                     </div>
+                    {f.score?.status === "disputed" && f.score.disputeNote && (
+                      <p className="text-xs text-red-600">Dispute note: {f.score.disputeNote}</p>
+                    )}
                     <FixtureControls
                       fixture={f}
                       canAct={canAct}
+                      isAdmin={isAdmin}
                       orgSlug={orgSlug}
                       tournamentSlug={tournamentSlug}
                     />

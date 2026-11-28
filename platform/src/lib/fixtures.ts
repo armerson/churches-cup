@@ -7,6 +7,7 @@ export type FixtureScore = {
   score2: number | null;
   status: "pending" | "confirmed" | "disputed";
   submittedBy: string | null;
+  disputeNote: string | null;
 };
 
 export type FixtureWithTeams = {
@@ -45,7 +46,7 @@ export async function getFixtures(
       `id, round, group_label, bracket_match_id,
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
-       scores(score1, score2, status, submitted_by)`,
+       scores(score1, score2, status, submitted_by, dispute_note)`,
     )
     .eq("tournament_id", tournamentId)
     .order("group_label", { ascending: true })
@@ -78,6 +79,7 @@ export async function getFixtures(
               score2: scoreRow.score2,
               status: scoreRow.status,
               submittedBy: scoreRow.submitted_by,
+              disputeNote: scoreRow.dispute_note,
             }
           : null,
       };
