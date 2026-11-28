@@ -60,11 +60,94 @@ landed after everything else despite being listed earlier in that brief.
   used as a pure computation library — an in-memory instance is created,
   asked to generate or advance a bracket, read back, and then discarded.
   It is not our data layer. See "Fixtures and brackets" below.
-- **Mobile**: not started. If/when it is, Expo (React Native) is the
-  planned approach — it shares the Supabase client and TypeScript types
-  with this Next.js app, so auth/registration/scoring logic doesn't get
-  reimplemented a second time. Don't start it speculatively; it was
-  explicitly deferred until the web app's API/auth/schema are stable.
+- **Mobile**: no native app yet. Expo (React Native) is still the
+  planned approach when one is built — it shares the Supabase client
+  and TypeScript types with this Next.js app, so auth/registration/
+  scoring logic doesn't get reimplemented a second time. In the
+  meantime, the web app itself is an installable PWA (see "PWA /
+  mobile-first hub" below) — that's the interim "download the app"
+  story the product vision asked for, not a substitute for deciding to
+  build Expo later.
+
+# PWA / mobile-first hub
+
+The web app is installable ("Add to Home Screen" on iOS/Android,
+install prompt on desktop Chrome) and branded as **Ambassadors
+Tournaments**, not after any one tournament — the OS-level app identity
+is platform-wide (`src/app/manifest.ts`), while individual tournament
+pages keep their own name/colours within it. Pieces:
+
+- `src/app/manifest.ts` — the Web App Manifest (Next's file-based
+  `manifest.ts` convention, auto-served at `/manifest.webmanifest` with
+  the `<link rel="manifest">` tag injected automatically). Icons
+  (`public/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`) were
+  generated from the club's existing `logo-app.png` at the repo root via
+  ImageMagick (`convert -resize ...`), since no dedicated high-resolution
+  app-icon asset exists yet — **known limitation**: that source image is
+  only 299×299, so the 512px icon is upscaled, not native resolution.
+  Replace these three files (same names, same `public/` location) with a
+  real design asset when one exists; nothing else needs to change.
+  `src/app/icon.png` / `src/app/apple-icon.png` are separate copies used
+  by Next's file-based favicon/apple-touch-icon convention (auto-adds the
+  `<link>` tags) — these are about the browser tab/home-screen icon,
+  the manifest icons above are what the OS install prompt reads; keep
+  both in sync if the source image changes.
+- `src/app/layout.tsx` — a static `viewport` export (not
+  `generateViewport()`, since it doesn't depend on the request) sets
+  `theme-color` to `#274296`, matching the manifest and the original
+  app's branding; `metadata.appleWebApp` sets iOS's standalone-mode
+  title/status-bar style.
+- `public/sw.js` + `src/app/register-service-worker.tsx` — a service
+  worker registered from a small client-only effect in the root layout.
+  **Deliberately thin**: it never caches a navigation response or any
+  cross-origin request (Supabase, Stripe), only the fixed, non-personalised
+  shell (icons, manifest, the static `public/offline.html` fallback) and
+  Next's own hashed `/_next/static/*` build assets. This isn't an
+  oversight — this app's pages are per-user and RLS-gated, and the whole
+  reason `lib/auth.ts`/`lib/teams.ts`/etc. are deliberately *not*
+  `"use cache"`-cached server-side (see "Cache Components conventions"
+  above) is that caching a tenant-isolated, frequently-changing read is a
+  worse failure mode than an uncached one — the service worker follows
+  that same rule at the network layer instead of quietly reintroducing
+  the risk it was avoided for. It also absorbs the pre-existing
+  cutover kill-switch's job (clearing any lingering `churches-cup-`
+  prefixed caches from the original static app's service worker) on
+  every activation, not just once, in case a client never ran that
+  one-off version. Bump `CACHE_NAME` in `sw.js` to roll out a changed
+  precached shell; `activate()` deletes anything not matching the
+  current name.
+- `src/app/page.tsx` — the signed-in home screen is now a mobile-first
+  hub: **My tournaments** (every tournament a team the user owns/manages
+  has registered for, each linking straight to that tournament's live
+  fixtures/results — `getMyRegistrations()` in `lib/rosters.ts`, new this
+  slice), **My teams**, and **Upcoming tournaments** (reuses the existing
+  `listPublicTournaments()`/`/tournaments` discovery data, also shown to
+  signed-out visitors so discovery needs no account). All three sit
+  behind their own `<Suspense>` boundary so one slow query doesn't block
+  the others — same pattern as every other dynamic read in this app.
+
+**Deliberately deferred, not forgotten** (next slices, not built this
+time — see "Never attempt the whole brief in one slice" below):
+
+- **Push notifications.** No infrastructure at all yet — no subscription
+  storage, no Web Push keys, no server-side send path. This needs its
+  own schema (a `push_subscriptions` table, RLS'd to its own user) and a
+  real decision about delivery triggers (fixture confirmed? kickoff
+  reminder? announcement posted?) before it's worth building, not just a
+  `Notification.requestPermission()` call.
+- **Configurable promotional section.** `PromoSection` in `page.tsx` is a
+  hard-coded placeholder, not wired to a database table — it exists so
+  the hub's layout has a settled position for it. A real version needs
+  an admin-managed table (title/body/link/image/active dates) and its
+  own RLS, the same way `notices` already works for announcements.
+- **App-exclusive early access UI.** The backend half of this already
+  existed before this slice — `register_team_for_tournament()` takes a
+  `p_channel` (`'website'` | `'app'`) parameter precisely for this — but
+  nothing in the UI distinguishes an app-exclusive early-access window
+  yet, and won't meaningfully until there's a real installed-app
+  audience (a PWA install doesn't change which URL someone's hitting,
+  so "app-exclusive" needs its own thought-through definition before
+  wiring a UI to it).
 
 # Security model — read this before touching auth or payments
 

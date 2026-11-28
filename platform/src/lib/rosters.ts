@@ -123,3 +123,74 @@ export async function getMyRegistrationsForTournament(
     return { id: r.id, teamId: r.team_id, teamName: team?.name ?? "", status: r.status };
   });
 }
+
+export type MyTournamentRegistration = {
+  registrationId: string;
+  teamId: string;
+  teamName: string;
+  status: string;
+  tournamentId: string;
+  tournamentName: string;
+  tournamentSlug: string;
+  orgSlug: string;
+  startsAt: string | null;
+};
+
+// Cross-tournament version of getMyRegistrationsForTournament, for the
+// mobile-first "My Tournaments" hub — every tournament a team the
+// current user owns or manages has ever registered for, regardless of
+// status, newest-starting first. Same owned/managed team lookup as
+// getMyTeams(); kept separate rather than shared because this additionally
+// needs each registration's own id and status, which getMyTeams() has no
+// reason to carry.
+export async function getMyRegistrations(): Promise<MyTournamentRegistration[]> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return [];
+
+  const [owned, managed] = await Promise.all([
+    supabase.from("teams").select("id").eq("created_by", user.id),
+    supabase.from("team_managers").select("team_id").eq("user_id", user.id),
+  ]);
+  const myTeamIds = [
+    ...new Set([
+      ...(owned.data ?? []).map((t) => t.id as string),
+      ...(managed.data ?? []).map((t) => t.team_id as string),
+    ]),
+  ];
+  if (myTeamIds.length === 0) return [];
+
+  const { data } = await supabase
+    .from("registrations")
+    .select(
+      "id, team_id, status, teams(name), tournaments(id, name, slug, starts_at, organisations(slug))",
+    )
+    .in("team_id", myTeamIds)
+    .order("created_at", { ascending: false });
+
+  return (data ?? []).flatMap((r) => {
+    const team = Array.isArray(r.teams) ? r.teams[0] : r.teams;
+    const tournament = Array.isArray(r.tournaments) ? r.tournaments[0] : r.tournaments;
+    const org = tournament
+      ? Array.isArray(tournament.organisations)
+        ? tournament.organisations[0]
+        : tournament.organisations
+      : null;
+    if (!team || !tournament || !org) return [];
+    return [
+      {
+        registrationId: r.id,
+        teamId: r.team_id,
+        teamName: team.name,
+        status: r.status,
+        tournamentId: tournament.id,
+        tournamentName: tournament.name,
+        tournamentSlug: tournament.slug,
+        orgSlug: org.slug,
+        startsAt: tournament.starts_at,
+      },
+    ];
+  });
+}
