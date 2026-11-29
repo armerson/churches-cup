@@ -1,4 +1,5 @@
 import "server-only";
+import { readRegion, type TournamentRegion } from "./regions";
 import { readBranding, type TournamentBranding } from "./branding";
 import { readSchedule, type TournamentSchedule } from "./tournament-schedule";
 import { parseTournamentType, type TournamentType } from "./playing-sessions";
@@ -7,6 +8,7 @@ import { createClient } from "./supabase/server";
 export type TournamentDetail = {
   branding: TournamentBranding;
   schedule: TournamentSchedule;
+  region: TournamentRegion;
   id: string;
   name: string;
   status: string;
@@ -54,6 +56,7 @@ export async function getTournamentBySlug(
   return {
     branding: readBranding(data.settings),
     schedule: readSchedule(data.settings),
+    region: readRegion(data.settings),
     id: data.id,
     name: data.name,
     status: data.status,
@@ -155,6 +158,9 @@ export type TournamentTemplate = {
   venueName: string;
   venueAddress: string;
   entryFee: string;
+  country: string;
+  currency: string;
+  timeZone: string;
   isPublic: boolean;
 };
 
@@ -165,7 +171,7 @@ export async function listOrgTournamentTemplates(
   const { data } = await supabase
     .from("tournaments")
     .select(
-      "id, name, format, age_category, max_teams, venue, entry_fee_cents, is_public",
+      "id, name, format, age_category, max_teams, venue, entry_fee_cents, is_public, settings",
     )
     .eq("org_id", orgId)
     .order("created_at", { ascending: false });
@@ -182,6 +188,9 @@ export async function listOrgTournamentTemplates(
       venueAddress: venue.address ?? "",
       entryFee: t.entry_fee_cents ? (t.entry_fee_cents / 100).toFixed(2) : "",
       isPublic: t.is_public,
+      country: readRegion(t.settings).country,
+      currency: readRegion(t.settings).currency,
+      timeZone: readSchedule(t.settings).timeZone,
     };
   });
 }
@@ -276,6 +285,7 @@ export async function getTournamentAdminView(
 export type DiscoverableTournament = {
   branding: TournamentBranding;
   schedule: TournamentSchedule;
+  region: TournamentRegion;
   endsAt: string | null;
   venueName: string;
   entryFeeCents: number;
@@ -311,6 +321,7 @@ export async function listPublicTournaments(): Promise<
     return {
       branding: readBranding(row.settings),
       schedule: readSchedule(row.settings),
+      region: readRegion(row.settings),
       endsAt: row.ends_at,
       venueName:
         (row.venue as { name?: string } | null)?.name ??

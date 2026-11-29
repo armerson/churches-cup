@@ -156,3 +156,78 @@ A tournament must be published from its organiser workspace before it appears in
 Run `npm test` for the group-completion and fixture-read regression checks. Knockout calculations read only the data they use, so their backend role does not need access to display-only pitch labels. Group completion counts all generated entrants and round-robin pairs, including unplayed matches, before allowing qualification.
 
 A disposable local Postgres rehearsal exercised 32 real free registrations and squads, 48 group score submissions/confirmations through the server actions, automatic Cup/Plate generation after the last group result, Shield generation after the Cup first round, and all 85 fixtures through three penalty-decided finals. Public/private role checks were verified separately; no live tournament results were changed by the rehearsal.
+
+
+## Fixture spacing and international events
+
+In **Date & timings**, choose the event time zone and set a minimum team rest
+for groups and knockouts. The default is 20 minutes from the final whistle to
+the next kickoff. Pitch turnaround is a separate setting. Save the plan, then
+apply it with the fixture scheduling tools. Teams get recovery breaks even
+when pitches are available; other games fill those slots where possible.
+Completed matches and unselected competitions keep their times. Knockout
+rounds wait for feeder games and recovery, including undecided teams.
+
+Manual pitch/time changes reject conflicts. If the safe schedule overruns the
+chosen event finish, add pitches or revise the plan. Existing bookings without
+a match length need that length entered before availability can be checked.
+Bulk scheduling still persists individual rows: a database failure partway
+through reports that some times may have saved and asks for a refresh/reapply.
+
+New tournaments also offer host country, entry currency and time zone. Public
+discovery can filter by country. Currency is fixed on creation, displayed on
+entry fees, and used consistently by Checkout/payment records. Existing events
+keep GBP and UK time. Country is the event location, not a change to the
+organising organisation's legal entity or connected Stripe account. Payment
+availability remains dependent on that account and Stripe's supported markets.
+No new database migration is required. Interface translations and national-office
+onboarding are separate forthcoming work.
+
+## Review notes — 29 November 2026
+
+The scheduling/regional-settings release passed tests, typecheck, lint, the
+production build and responsive rendering checks. Live public page reads
+(home, tournaments, matchday, sign-in/up, community, teams and account) all
+returned 200 without the application error boundary. Signed-out database
+checks verified the match-length, competition suppression and junior columns.
+
+Review fixes in this release: public team profiles no longer request the
+private `teams.created_by` column anonymously; failed notification-preference
+updates restore their previous values and report an error; junior scorer
+leaderboards shorten display names without merging different full names.
+
+Resolved in the security/internationalisation release:
+
+- Live `team_profiles`, `team_follows` and `notification_preferences` are
+  installed. Public follower counts are separate from private individual
+  follows/preferences; only team managers can edit profiles.
+- Browser fixture readers use `get_fixture_scorers`, which enforces visibility
+  and junior first-name redaction in Postgres. Opaque scorer IDs preserve
+  separate totals for juniors sharing a first name. Only authorised managers
+  and organisers receive full names for editing. Browser roles cannot select
+  the raw scorer columns; stored names and results are retained. Organiser
+  saves use separate RLS-protected INSERT/UPDATE operations, because Postgres
+  upsert would also require read access to the excluded scorer columns.
+- English, Spanish, Albanian and Czech cover navigation, public discovery,
+  authentication, team management, matchday and organiser forms. The header
+  selector persists a validated cookie, with browser-language negotiation and
+  national-office defaults for office admins. URLs and OAuth callbacks stay
+  unchanged. User content is not machine-translated.
+- Office admins configure their legal entity/country, default currency, time
+  zone and language under **Office & payments**. New events inherit regional
+  defaults. Stripe onboarding validates country availability, reuses existing
+  accounts and keeps verification/bank details on Stripe. Checkout verifies
+  live transfer/payout readiness before reserving a place. Unsupported offices
+  can still organise free events.
+
+Validation: 55 application tests; real Postgres anonymous, unrelated-user,
+manager and office-admin role tests (`tests/sql/privacy-and-office.sql`);
+TypeScript, lint, production build; populated screen rendering and browser
+language-switch/mobile-layout checks. Run the SQL test only against a disposable
+Postgres database whose name contains `test`; it rolls back its fixtures.
+Live post-deploy checks confirmed raw scorer-column denial, the protected RPC,
+all four language pages, and notification-preference saving after a reload
+(original user choices restored).
+Real cross-border charges, new bank onboarding and live fixture writes were
+not performed. Office defaults do not replace Stripe’s country-specific
+verification or guarantee payout eligibility.

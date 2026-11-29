@@ -158,6 +158,7 @@ function reader({ signedIn = false, backend = false } = {}) {
   };
   const client = {
     from: () => query,
+    rpc: async (name, args) => { assert.equal(name, "get_fixture_scorers"); assert.equal(args.p_fixture_ids[0], "fixture"); return {data:[{fixture_id:"fixture", scorers1:["Alex"], scorers2:[]}], error:null}; },
     ...(!backend
       ? {
           auth: {
@@ -185,6 +186,8 @@ test("public reads omit internal score identities and dispute notes", async () =
   const [fixture] = await fixtureReader.getFixtures("tournament");
   assert.equal(fixture.score.submittedBy, null);
   assert.equal(fixture.score.disputeNote, null);
+  assert.equal(selection().includes("scorers1"), false);
+  assert.equal(fixture.score.scorers1[0], "Alex");
   assert.equal(selection().includes("submitted_by"), false);
   assert.equal(selection().includes("dispute_note"), false);
   assert.equal(fixture.pitchName, "Pitch 1");
@@ -198,6 +201,7 @@ test("signed-in display reads retain pitch labels and existing score metadata", 
 
 test("home-and-away leagues wait for the second leg", async () => {
   const scheduling = loadModule("scheduling", {
+    "./tournament-schedule": loadModule("tournament-schedule", {}),
     "brackets-manager": { BracketsManager },
     "brackets-memory-db": { InMemoryDatabase },
   });
@@ -222,4 +226,21 @@ test("home-and-away leagues wait for the second leg", async () => {
     ),
     true,
   );
+});
+
+test("junior scorer leaderboard uses first names without merging different players or changing saved names", () => {
+  const { getTopScorers } = loadModule("progression", { "./fixtures": fixtureLibrary });
+  const junior = { isJunior: true, score: { status: "confirmed", scorers1: ["Alex One", "Alex One", "Alex Two"], scorers2: [] } };
+  const open = { isJunior: false, score: { status: "confirmed", scorers1: ["Alex One"], scorers2: [] } };
+  const rows = getTopScorers([junior, open]);
+  assert.equal(rows.filter((r) => r.name === "Alex").length, 2);
+  assert.equal(rows.find((r) => r.name === "Alex" && r.goals === 2)?.goals, 2);
+  assert.equal(rows.find((r) => r.name === "Alex One")?.goals, 1);
+  assert.equal(junior.score.scorers1[0], "Alex One");
+});
+
+test("protected first-name arrays keep equally named juniors separate using opaque IDs", () => {
+  const {getTopScorers}=loadModule("progression", {"./fixtures":fixtureLibrary});
+  const fixture={isJunior:true,score:{status:"confirmed",scorers1:["Alex","Alex","Alex"],scorers2:[],scorerIds1:["opaque-one","opaque-one","opaque-two"]}};
+  const rows=getTopScorers([fixture]);assert.equal(rows.length,2);assert.equal(rows[0].goals,2);assert.equal(rows[1].goals,1);assert.equal(rows[0].name,"Alex");
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { Text } from "@/components/language-provider";
 import { MAX_WEEKLY_NIGHTS, WEEKDAYS, type TournamentType } from "@/lib/playing-sessions";
 
 type Row = { key: string; start: string; end: string };
@@ -74,17 +75,19 @@ export function SessionsFieldset({
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">
-        {isWeekly ? "Playing nights" : "Playing days"}
+        {isWeekly ? <Text>{"Playing nights"}</Text> : <Text>{"Playing days"}</Text>}
       </legend>
       <p className="text-xs text-zinc-500">
-        {isWeekly
-          ? "Pick every day of the week games are played, each with its own times."
-          : "List each day of the tournament and the hours you have the pitches."}
+        {isWeekly ? (
+          <Text>{"Pick every day of the week games are played, each with its own times."}</Text>
+        ) : (
+          <Text>{"List each day of the tournament and the hours you have the pitches."}</Text>
+        )}
       </p>
       {rows.map((row, i) => (
         <div key={i} className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-sm">
-            {isWeekly ? "Night" : "Date"}
+            {isWeekly ? <Text>{"Night"}</Text> : <Text>{"Date"}</Text>}
             {isWeekly ? (
               <select
                 name="sessionWeekday"
@@ -92,10 +95,10 @@ export function SessionsFieldset({
                 onChange={(e) => update(rows.map((r, j) => (j === i ? { ...r, key: e.target.value } : r)))}
                 className="rounded border border-zinc-300 px-2 py-2"
               >
-                <option value="">Choose…</option>
+                <option value=""><Text>{"Choose…"}</Text></option>
                 {WEEKDAYS.map((w) => (
                   <option key={w.value} value={w.value}>
-                    {w.label}
+                    <Text>{w.label}</Text>
                   </option>
                 ))}
               </select>
@@ -110,7 +113,7 @@ export function SessionsFieldset({
             )}
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            From
+            <Text>{"From"}</Text>
             <input
               name="sessionStart"
               type="time"
@@ -120,7 +123,7 @@ export function SessionsFieldset({
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            Until
+            <Text>{"Until"}</Text>
             <input
               name="sessionEnd"
               type="time"
@@ -135,7 +138,7 @@ export function SessionsFieldset({
               onClick={() => update(rows.filter((_, j) => j !== i))}
               className="pb-2 text-xs text-red-600 underline"
             >
-              Remove
+              <Text>{"Remove"}</Text>
             </button>
           )}
         </div>
@@ -146,7 +149,7 @@ export function SessionsFieldset({
           onClick={() => update([...rows, { ...rows[rows.length - 1], key: "" }])}
           className="self-start text-sm underline"
         >
-          {isWeekly ? "+ Add another night" : "+ Add another day"}
+          {isWeekly ? <Text>{"+ Add another night"}</Text> : <Text>{"+ Add another day"}</Text>}
         </button>
       )}
     </fieldset>

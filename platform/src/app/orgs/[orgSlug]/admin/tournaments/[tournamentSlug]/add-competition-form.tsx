@@ -1,186 +1,92 @@
 "use client";
-
+import { Text, useT } from "@/components/language-provider";
 import { useActionState, useRef } from "react";
 import { addCompetition, type FormState } from "../../actions";
 import type { Competition } from "@/lib/tournaments";
-
 const initialState: FormState = { error: null };
-
 // "From place N to place M" presets covering the common group-stage
 // shapes (set both fields so most admins never have to type a number),
 // matching churches-cup's own Championship/Plate/Shield structure.
 const PRESETS = [
-  { label: "Everyone (no group seeding)", start: "", end: "" },
-  { label: "Top 2 per group", start: "1", end: "2" },
-  { label: "Group winners only", start: "1", end: "1" },
-  { label: "3rd place per group", start: "3", end: "3" },
-  { label: "Bottom team per group", start: "4", end: "4" },
+    { label: "Everyone (no group seeding)", start: "", end: "" },
+    { label: "Top 2 per group", start: "1", end: "2" },
+    { label: "Group winners only", start: "1", end: "1" },
+    { label: "3rd place per group", start: "3", end: "3" },
+    { label: "Bottom team per group", start: "4", end: "4" },
 ];
-
-export function AddCompetitionForm({
-  tournamentId,
-  orgSlug,
-  tournamentSlug,
-  competitions,
-}: {
-  tournamentId: string;
-  orgSlug: string;
-  tournamentSlug: string;
-  competitions: Competition[];
+export function AddCompetitionForm({ tournamentId, orgSlug, tournamentSlug, competitions, }: {
+    tournamentId: string;
+    orgSlug: string;
+    tournamentSlug: string;
+    competitions: Competition[];
 }) {
-  const boundAction = addCompetition.bind(
-    null,
-    tournamentId,
-    orgSlug,
-    tournamentSlug,
-  );
-  const [state, formAction, pending] = useActionState(
-    boundAction,
-    initialState,
-  );
-  const startRef = useRef<HTMLInputElement>(null);
-  const endRef = useRef<HTMLInputElement>(null);
-
-  return (
-    <form
-      action={formAction}
-      className="flex flex-col gap-3 rounded border border-zinc-200 p-3"
-    >
+    const t = useT();
+    const boundAction = addCompetition.bind(null, tournamentId, orgSlug, tournamentSlug);
+    const [state, formAction, pending] = useActionState(boundAction, initialState);
+    const startRef = useRef<HTMLInputElement>(null);
+    const endRef = useRef<HTMLInputElement>(null);
+    return (<form action={formAction} className="flex flex-col gap-3 rounded border border-zinc-200 p-3">
       <div className="flex items-end gap-2">
-        <label className="flex flex-col gap-1 text-sm">
-          Competition name
-          <input
-            name="name"
-            type="text"
-            placeholder="e.g. Championship"
-            required
-            className="rounded border border-zinc-300 px-2 py-1"
-          />
+        <label className="flex flex-col gap-1 text-sm"><Text>{"Competition name"}</Text><input name="name" type="text" placeholder={t("e.g. Championship")} required className="rounded border border-zinc-300 px-2 py-1"/>
         </label>
-        <select
-          name="format"
-          defaultValue="knockout"
-          className="rounded border border-zinc-300 px-2 py-1 text-sm"
-        >
-          <option value="knockout">Knockout</option>
-          <option value="round_robin">Round robin</option>
-          <option value="groups_then_knockout">Groups then knockout</option>
+        <select name="format" defaultValue="knockout" className="rounded border border-zinc-300 px-2 py-1 text-sm">
+          <option value="knockout"><Text>{"Knockout"}</Text></option>
+          <option value="round_robin"><Text>{"Round robin"}</Text></option>
+          <option value="groups_then_knockout"><Text>{"Groups then knockout"}</Text></option>
         </select>
       </div>
 
       <div className="flex items-end gap-2 border-t border-zinc-100 pt-2">
-        <label className="flex flex-col gap-1 text-sm">
-          Age category (optional)
-          <input
-            name="ageCategory"
-            type="text"
-            placeholder="e.g. U12, Open age"
-            className="rounded border border-zinc-300 px-2 py-1"
-          />
+        <label className="flex flex-col gap-1 text-sm"><Text>{"Age category (optional)"}</Text><input name="ageCategory" type="text" placeholder={t("e.g. U12, Open age")} className="rounded border border-zinc-300 px-2 py-1"/>
         </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Public results
-          <select name="suppressPublicResults" defaultValue="inherit" className="rounded border border-zinc-300 px-2 py-1">
-            <option value="inherit">Follow tournament default</option>
-            <option value="false">Always public</option>
-            <option value="true">Always hidden (junior/safeguarding)</option>
+        <label className="flex flex-col gap-1 text-sm"><Text>{"Public results"}</Text><select name="suppressPublicResults" defaultValue="inherit" className="rounded border border-zinc-300 px-2 py-1">
+            <option value="inherit"><Text>{"Follow tournament default"}</Text></option>
+            <option value="false"><Text>{"Always public"}</Text></option>
+            <option value="true"><Text>{"Always hidden (junior/safeguarding)"}</Text></option>
           </select>
         </label>
         <label className="flex items-center gap-2 text-sm">
-          <input name="isJunior" type="checkbox" />
-          Junior competition (show scorers as first name only)
-        </label>
+          <input name="isJunior" type="checkbox"/><Text>{"Junior competition (show scorers as first name only)"}</Text></label>
       </div>
 
       <div className="flex flex-col gap-2 border-t border-zinc-100 pt-2">
-        <p className="text-sm font-medium">Which teams play in it?</p>
-        <p className="text-xs text-zinc-500">
-          Based on where a team finishes in its group once group fixtures are
-          confirmed. 1st place is the group winner. Pick a preset, or set the
-          range by hand below.
-        </p>
+        <p className="text-sm font-medium"><Text>{"Which teams play in it?"}</Text></p>
+        <p className="text-xs text-zinc-500"><Text>{"Based on where a team finishes in its group once group fixtures are confirmed. 1st place is the group winner. Pick a preset, or set the range by hand below."}</Text></p>
         <div className="flex flex-wrap gap-1">
-          {PRESETS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              onClick={() => {
-                if (startRef.current) startRef.current.value = p.start;
-                if (endRef.current) endRef.current.value = p.end;
-              }}
-              className="rounded border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-50"
-            >
-              {p.label}
-            </button>
-          ))}
+          {PRESETS.map((p) => (<button key={p.label} type="button" onClick={() => {
+                if (startRef.current)
+                    startRef.current.value = p.start;
+                if (endRef.current)
+                    endRef.current.value = p.end;
+            }} className="rounded border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-50">
+              {<Text>{p.label}</Text>}
+            </button>))}
         </div>
         <div className="flex items-end gap-2 text-sm">
-          <label className="flex flex-col gap-1">
-            From place
-            <input
-              ref={startRef}
-              name="advanceFromPositionStart"
-              type="number"
-              min={1}
-              placeholder="e.g. 1"
-              className="w-24 rounded border border-zinc-300 px-2 py-1"
-            />
+          <label className="flex flex-col gap-1"><Text>{"From place"}</Text><input ref={startRef} name="advanceFromPositionStart" type="number" min={1} placeholder={t("e.g. 1")} className="w-24 rounded border border-zinc-300 px-2 py-1"/>
           </label>
-          <label className="flex flex-col gap-1">
-            to place
-            <input
-              ref={endRef}
-              name="advanceFromPositionEnd"
-              type="number"
-              min={1}
-              placeholder="e.g. 2"
-              className="w-24 rounded border border-zinc-300 px-2 py-1"
-            />
+          <label className="flex flex-col gap-1"><Text>{"to place"}</Text><input ref={endRef} name="advanceFromPositionEnd" type="number" min={1} placeholder={t("e.g. 2")} className="w-24 rounded border border-zinc-300 px-2 py-1"/>
           </label>
         </div>
       </div>
 
-      {competitions.length > 0 && (
-        <div className="flex flex-col gap-2 border-t border-zinc-100 pt-2">
-          <p className="text-sm font-medium">
-            Also take another competition&apos;s early losers?
-          </p>
-          <p className="text-xs text-zinc-500">
-            Optional — use this for a Shield-style competition, e.g. 3rd place
-            per group (above) plus whoever loses their first match in the
-            Championship. It fills in automatically once that competition&apos;s
-            first round is fully confirmed — nothing to click.
-          </p>
-          <label className="flex flex-col gap-1 text-sm">
-            Round-1 losers from
-            <select
-              name="feederCompetitionId"
-              defaultValue=""
-              className="rounded border border-zinc-300 px-2 py-1"
-            >
-              <option value="">— none —</option>
-              {competitions.map((c) => (
-                <option key={c.id} value={c.id}>
+      {competitions.length > 0 && (<div className="flex flex-col gap-2 border-t border-zinc-100 pt-2">
+          <p className="text-sm font-medium"><Text>{"Also take another competition's early losers?"}</Text></p>
+          <p className="text-xs text-zinc-500"><Text>{"Optional \u2014 use this for a Shield-style competition, e.g. 3rd place per group (above) plus whoever loses their first match in the Championship. It fills in automatically once that competition's first round is fully confirmed \u2014 nothing to click."}</Text></p>
+          <label className="flex flex-col gap-1 text-sm"><Text>{"Round-1 losers from"}</Text><select name="feederCompetitionId" defaultValue="" className="rounded border border-zinc-300 px-2 py-1">
+              <option value=""><Text>{"\u2014 none \u2014"}</Text></option>
+              {competitions.map((c) => (<option key={c.id} value={c.id}>
                   {c.name}
-                </option>
-              ))}
+                </option>))}
             </select>
           </label>
-        </div>
-      )}
+        </div>)}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="w-fit rounded border border-zinc-300 px-2 py-1 text-sm"
-      >
-        {pending ? "Adding…" : "Add competition"}
+      <button type="submit" disabled={pending} className="w-fit rounded border border-zinc-300 px-2 py-1 text-sm">
+        {pending ? <Text>{"Adding\u2026"}</Text> : <Text>{"Add competition"}</Text>}
       </button>
-      {state.error && (
-        <p role="alert" className="text-xs text-red-600">
-          {state.error}
-        </p>
-      )}
-    </form>
-  );
+      {state.error && (<p role="alert" className="text-xs text-red-600">
+          {<Text>{state.error}</Text>}
+        </p>)}
+    </form>);
 }

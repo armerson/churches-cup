@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getOrgIdBySlug, getTournamentBySlug } from "@/lib/tournaments";
+import { getOrgIdBySlug, getTournamentBySlug, listPitches } from "@/lib/tournaments";
 import {
   splitIntoGroups,
   generateRoundRobinFixtures,
@@ -16,7 +16,8 @@ import { allGroupsComplete, getGroupPositionEntrants } from "@/lib/progression";
 import { isOrgAdmin } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getTournamentAudienceUserIds, sendPushToUsers } from "@/lib/push";
-import { parseScheduleForm, parseUKDateTime } from "@/lib/tournament-schedule";
+import { COUNTRY_CODES, isCurrency } from "@/lib/regions";
+import { DEFAULT_SCHEDULE, scheduleWindowError, validTimeZone, parseScheduleForm, parseUKDateTime } from "@/lib/tournament-schedule";
 import {
   parsePlayingSessions,
   parseSessionRow,
@@ -81,6 +82,9 @@ export type TournamentFormValues = {
   venueName: string;
   venueAddress: string;
   entryFee: string;
+  country: string;
+  currency: string;
+  timeZone: string;
   registrationClosesAt: string;
   websiteRegistrationOpensAt: string;
   appRegistrationOpensAt: string;
@@ -102,6 +106,9 @@ function tournamentFormValuesFrom(formData: FormData): TournamentFormValues {
     venueName: String(formData.get("venueName") ?? ""),
     venueAddress: String(formData.get("venueAddress") ?? ""),
     entryFee: String(formData.get("entryFee") ?? ""),
+    country: String(formData.get("country") ?? "GB"),
+    currency: String(formData.get("currency") ?? "GBP"),
+    timeZone: String(formData.get("timeZone") ?? "Europe/London"),
     registrationClosesAt: String(formData.get("registrationClosesAt") ?? ""),
     websiteRegistrationOpensAt: String(
       formData.get("websiteRegistrationOpensAt") ?? "",
@@ -132,13 +139,13 @@ function toDateOrNull(raw: FormDataEntryValue | null): string | null {
   return str || null;
 }
 
-function toTimestampOrNull(raw: FormDataEntryValue | null): string | null {
+function toTimestampOrNull(raw: FormDataEntryValue | null, timeZone: string): string | null {
   // <input type="datetime-local"> gives "2026-05-10T09:00" with no
   // timezone — Postgres's timestamptz column treats a bare string like
   // this as the server's local time, which is wrong; store it explicit.
   const str = String(raw ?? "").trim();
   if (!str) return null;
-  return new Date(str).toISOString();
+  return parseUKDateTime(str, timeZone)?.toISOString() ?? null;
 }
 
 export async function createTournament(
@@ -147,6 +154,9 @@ export async function createTournament(
   formData: FormData,
 ): Promise<CreateTournamentFormState> {
   const values = tournamentFormValuesFrom(formData);
+  const { country, currency, timeZone } = values;
+  if (!COUNTRY_CODES.includes(country) || !isCurrency(currency) || !validTimeZone(timeZone))
+    return { error: "Choose a valid country, entry currency and time zone.", values };
   const name = String(formData.get("name") ?? "").trim();
   const format = String(formData.get("format") ?? "custom").trim();
   const ageCategory = String(formData.get("ageCategory") ?? "").trim() || null;
@@ -156,24 +166,29 @@ export async function createTournament(
   const endsAt = toDateOrNull(formData.get("endsAt"));
   const venueName = String(formData.get("venueName") ?? "").trim();
   const venueAddress = String(formData.get("venueAddress") ?? "").trim();
-  const entryFeePounds = String(formData.get("entryFee") ?? "").trim();
-  const entryFeeCents = entryFeePounds
-    ? Math.round(Number.parseFloat(entryFeePounds) * 100)
+  const entryFeeAmount = String(formData.get("entryFee") ?? "").trim();
+  const entryFeeCents = entryFeeAmount
+    ? Math.round(Number.parseFloat(entryFeeAmount) * 100)
     : 0;
   const registrationClosesAt = toTimestampOrNull(
-    formData.get("registrationClosesAt"),
+    formData.get("registrationClosesAt"), timeZone,
   );
   const websiteRegistrationOpensAt = toTimestampOrNull(
-    formData.get("websiteRegistrationOpensAt"),
+    formData.get("websiteRegistrationOpensAt"), timeZone,
   );
   const appRegistrationOpensAt = toTimestampOrNull(
-    formData.get("appRegistrationOpensAt"),
+    formData.get("appRegistrationOpensAt"), timeZone,
   );
+
+  for (const field of ["registrationClosesAt", "websiteRegistrationOpensAt", "appRegistrationOpensAt"] as const) {
+    if (values[field] && !parseUKDateTime(values[field], timeZone)) return { error: "Choose valid registration times outside the clock-change hour.", values };
+  }
+  if (values.entryFee && !/^\d+(?:\.\d{1,2})?$/.test(values.entryFee.trim())) return { error: "Use an entry amount with at most two decimal places.", values };
 
   if (!name) {
     return { error: "Tournament name is required.", values };
   }
-  if (!Number.isFinite(entryFeeCents) || entryFeeCents < 0) {
+  if (!Number.isSafeInteger(entryFeeCents) || entryFeeCents < 0 || entryFeeCents > 99999999) {
     return { error: "Entry fee must be a valid amount.", values };
   }
 
@@ -213,6 +228,7 @@ export async function createTournament(
       ends_at: parsedSessions.endsAt,
       venue,
       entry_fee_cents: entryFeeCents,
+      settings: { region: { country, currency }, schedule: { ...DEFAULT_SCHEDULE, timeZone } },
       registration_closes_at: registrationClosesAt,
       website_registration_opens_at: websiteRegistrationOpensAt,
       app_registration_opens_at: appRegistrationOpensAt,
@@ -806,8 +822,8 @@ async function applySchedule(
     const { error } = await supabase
       .from("fixtures")
       .update({ pitch_id: s.pitchId, scheduled_at: s.scheduledAt, duration_minutes: s.durationMinutes })
-      .eq("id", s.id);
-    if (error) return error.message;
+      .eq("id", s.id).select("id").single();
+    if (error) return "Could not save the entire schedule. Some times may have been saved; refresh and reapply the schedule.";
   }
   return null;
 }
@@ -823,16 +839,22 @@ export async function bulkScheduleGroups(
     return { error: "Not authorised." };
   }
 
-  const matchMinutes = toIntOrNull(formData.get("matchMinutes")) ?? 0;
-  const gapMinutes = toIntOrNull(formData.get("gapMinutes")) ?? 0;
+  const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
+  if (!tournament) return { error: "Tournament not found." };
+  const matchMinutes = Number(formData.get("matchMinutes"));
+  const gapMinutes = Number(formData.get("gapMinutes"));
+  const restRaw = String(formData.get("restMinutes") ?? "20");
+  const restMinutes = Number(restRaw);
+  if (!restRaw || !Number.isInteger(restMinutes) || restMinutes < 0 || restMinutes > 1440)
+    return { error: "Minimum team rest must be whole minutes from 0 to 1440." };
   const startAtRaw = String(formData.get("startAt") ?? "").trim();
   if (matchMinutes <= 0)
     return { error: "Match length must be a positive number of minutes." };
   if (gapMinutes < 0)
     return { error: "Gap between matches can't be negative." };
   if (!startAtRaw) return { error: "Choose a start time for group games." };
-  const startAt = parseUKDateTime(startAtRaw);
-  if (!startAt) return { error: "Choose a valid UK start time, outside the clock-change hour." };
+  const startAt = parseUKDateTime(startAtRaw, tournament.schedule.timeZone);
+  if (!startAt) return { error: "Choose a valid start time in the tournament time zone, outside the clock-change hour." };
 
   const fixtures = await getFixtures(tournamentId);
   const groupLabels = [
@@ -855,19 +877,31 @@ export async function bulkScheduleGroups(
     return { error: "Assign at least one group to a pitch." };
   }
 
-  const schedule = scheduleGroupFixtures(
-    fixtures.map((f) => ({
-      id: f.id,
-      groupLabel: f.groupLabel,
-      round: f.round,
-    })),
-    groupPitchIds,
-    startAt,
-    matchMinutes,
-    gapMinutes,
-  );
+  const availablePitches = await listPitches(tournamentId);
+  if (Object.values(groupPitchIds).some((id) => !availablePitches.some((p) => p.id === id)))
+    return { error: "Choose pitches from this tournament." };
+  let schedule;
+  try {
+    schedule = scheduleGroupFixtures(
+      fixtures.filter((f) => f.score?.status !== "confirmed"),
+      groupPitchIds,
+      startAt,
+      matchMinutes,
+      gapMinutes,
+      { restMinutes, existingFixtures: fixtures, timeZone: tournament.schedule.timeZone },
+    );
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not build a safe schedule." };
+  }
 
+  const revised = new Map(schedule.map((row) => [row.id, row]));
+  const scheduledGroups = fixtures.filter((f) => f.groupLabel != null).map((f) => revised.get(f.id) ?? f).filter((f) => f.scheduledAt);
+  const lastGroupFinish = Math.max(0, ...scheduledGroups.map((f) => Date.parse(f.scheduledAt!) + ((f.durationMinutes ?? matchMinutes) + tournament.schedule.knockoutRestMinutes) * 60_000));
+  if (fixtures.some((f) => f.isKnockout && f.scheduledAt && Date.parse(f.scheduledAt) < lastGroupFinish))
+    return { error: "These group times would finish too close to an existing knockout kickoff. Clear or move the knockout times before applying this group schedule." };
   const supabase = await createClient();
+  const windowError = scheduleWindowError(schedule, tournament.schedule, tournament.startsAt, tournament.endsAt);
+  if (windowError) return { error: windowError };
   const error = await applySchedule(supabase, schedule);
   if (error) return { error };
 
@@ -891,36 +925,57 @@ export async function bulkScheduleLeague(
     return { error: "Not authorised." };
   }
 
-  const matchMinutes = toIntOrNull(formData.get("matchMinutes")) ?? 0;
-  const gapMinutes = toIntOrNull(formData.get("gapMinutes")) ?? 0;
-  const matchdayIntervalDays = toIntOrNull(formData.get("matchdayIntervalDays")) ?? 7;
+  const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
+  if (!tournament) return { error: "Tournament not found." };
+  const matchMinutes = Number(formData.get("matchMinutes"));
+  const gapMinutes = Number(formData.get("gapMinutes"));
+  const restRaw = String(formData.get("restMinutes") ?? "20");
+  const restMinutes = Number(restRaw);
+  if (!restRaw || !Number.isInteger(restMinutes) || restMinutes < 0 || restMinutes > 1440)
+    return { error: "Minimum team rest must be whole minutes from 0 to 1440." };
+  const matchdayIntervalDays = Number(formData.get("matchdayIntervalDays") ?? 7);
   const startAtRaw = String(formData.get("startAt") ?? "").trim();
   if (matchMinutes <= 0) return { error: "Match length must be a positive number of minutes." };
   if (gapMinutes < 0) return { error: "Gap between matches can't be negative." };
   if (matchdayIntervalDays <= 0) return { error: "Days between matchdays must be positive." };
   if (!startAtRaw) return { error: "Choose the first matchday's kickoff time." };
-  const startAt = parseUKDateTime(startAtRaw);
-  if (!startAt) return { error: "Choose a valid UK start time, outside the clock-change hour." };
+  const startAt = parseUKDateTime(startAtRaw, tournament.schedule.timeZone);
+  if (!startAt) return { error: "Choose a valid start time in the tournament time zone, outside the clock-change hour." };
 
   const pitchIds = formData.getAll("pitchIds").map(String).filter(Boolean);
   if (pitchIds.length === 0) return { error: "Choose at least one pitch." };
 
+  const availablePitches = await listPitches(tournamentId);
+  if (pitchIds.some((id) => !availablePitches.some((p) => p.id === id))) return { error: "Choose pitches from this tournament." };
   const fixtures = await getFixtures(tournamentId);
   const groupFixtures = fixtures.filter((f) => f.groupLabel != null);
   if (groupFixtures.length === 0) {
     return { error: "No league fixtures to schedule yet — generate them first." };
   }
 
-  const schedule = scheduleLeagueFixtures(
-    groupFixtures.map((f) => ({ id: f.id, round: f.round })),
-    pitchIds,
-    startAt,
-    matchdayIntervalDays,
-    matchMinutes,
-    gapMinutes,
-  );
+  let schedule;
+  try {
+    schedule = scheduleLeagueFixtures(
+      groupFixtures.filter((f) => f.score?.status !== "confirmed"),
+      pitchIds,
+      startAt,
+      matchdayIntervalDays,
+      matchMinutes,
+      gapMinutes,
+      { restMinutes, existingFixtures: fixtures, timeZone: tournament.schedule.timeZone },
+    );
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not build a safe schedule." };
+  }
 
+  const revised = new Map(schedule.map((row) => [row.id, row]));
+  const scheduledGroups = fixtures.filter((f) => f.groupLabel != null).map((f) => revised.get(f.id) ?? f).filter((f) => f.scheduledAt);
+  const lastGroupFinish = Math.max(0, ...scheduledGroups.map((f) => Date.parse(f.scheduledAt!) + ((f.durationMinutes ?? matchMinutes) + tournament.schedule.knockoutRestMinutes) * 60_000));
+  if (fixtures.some((f) => f.isKnockout && f.scheduledAt && Date.parse(f.scheduledAt) < lastGroupFinish))
+    return { error: "These group times would finish too close to an existing knockout kickoff. Clear or move the knockout times before applying this group schedule." };
   const supabase = await createClient();
+  const windowError = scheduleWindowError(schedule, tournament.schedule, tournament.startsAt, tournament.endsAt);
+  if (windowError) return { error: windowError };
   const error = await applySchedule(supabase, schedule);
   if (error) return { error };
 
@@ -938,16 +993,22 @@ export async function bulkScheduleKnockouts(
     return { error: "Not authorised." };
   }
 
-  const matchMinutes = toIntOrNull(formData.get("matchMinutes")) ?? 0;
-  const gapMinutes = toIntOrNull(formData.get("gapMinutes")) ?? 0;
+  const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
+  if (!tournament) return { error: "Tournament not found." };
+  const matchMinutes = Number(formData.get("matchMinutes"));
+  const gapMinutes = Number(formData.get("gapMinutes"));
+  const restRaw = String(formData.get("restMinutes") ?? "20");
+  const restMinutes = Number(restRaw);
+  if (!restRaw || !Number.isInteger(restMinutes) || restMinutes < 0 || restMinutes > 1440)
+    return { error: "Minimum team rest must be whole minutes from 0 to 1440." };
   const startAtRaw = String(formData.get("startAt") ?? "").trim();
   if (matchMinutes <= 0)
     return { error: "Match length must be a positive number of minutes." };
   if (gapMinutes < 0)
     return { error: "Gap between matches can't be negative." };
   if (!startAtRaw) return { error: "Choose a start time for knockout games." };
-  const startAt = parseUKDateTime(startAtRaw);
-  if (!startAt) return { error: "Choose a valid UK start time, outside the clock-change hour." };
+  const startAt = parseUKDateTime(startAtRaw, tournament.schedule.timeZone);
+  if (!startAt) return { error: "Choose a valid start time in the tournament time zone, outside the clock-change hour." };
 
   const pitchIds = formData.getAll("pitchIds").map(String).filter(Boolean);
   if (pitchIds.length === 0) {
@@ -1000,20 +1061,31 @@ export async function bulkScheduleKnockouts(
     return a.localeCompare(b);
   });
 
-  const schedule = scheduleKnockoutFixtures(
-    knockoutFixtures.map((f) => ({
-      id: f.id,
-      competitionId: f.competitionId,
-      bracketMatchId: f.bracketMatchId,
-    })),
-    competitionOrder,
-    pitchIds,
-    startAt,
-    matchMinutes,
-    gapMinutes,
-  );
+  const availablePitches = await listPitches(tournamentId);
+  if (pitchIds.some((id) => !availablePitches.some((p) => p.id === id))) return { error: "Choose pitches from this tournament." };
+  const groups = fixtures.filter((f) => f.groupLabel != null);
+  if (groups.some((f) => !f.scheduledAt || !f.durationMinutes))
+    return { error: "Schedule all group games with match lengths before scheduling knockouts." };
+  const notBefore = new Date(Math.max(startAt.getTime(), ...groups.map((f) =>
+    Date.parse(f.scheduledAt!) + (f.durationMinutes! + restMinutes) * 60_000)));
+  let schedule;
+  try {
+    schedule = scheduleKnockoutFixtures(
+      knockoutFixtures.filter((f) => f.score?.status !== "confirmed"),
+      competitionOrder,
+      pitchIds,
+      startAt,
+      matchMinutes,
+      gapMinutes,
+      { restMinutes, existingFixtures: fixtures, notBefore, timeZone: tournament.schedule.timeZone },
+    );
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not build a safe schedule." };
+  }
 
   const supabase = await createClient();
+  const windowError = scheduleWindowError(schedule, tournament.schedule, tournament.startsAt, tournament.endsAt);
+  if (windowError) return { error: windowError };
   const error = await applySchedule(supabase, schedule);
   if (error) return { error };
 

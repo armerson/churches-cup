@@ -20,14 +20,17 @@ export type TeamProfile = {
 // resolves, just with every profile field null.
 export async function getTeamProfile(teamId: string): Promise<TeamProfile | null> {
   const supabase = await createClient();
-  const [{ data: team }, { data: profile }, { data: followerCountRaw }, { data: userData }] = await Promise.all([
-    supabase.from("teams").select("id, name, created_by").eq("id", teamId).maybeSingle(),
+  const { data: { user } } = await supabase.auth.getUser();
+  const [{ data: team }, { data: profile }, { data: followerCountRaw }] = await Promise.all([
+    // Anonymous access intentionally grants only id/name. Ownership is
+    // needed only for the signed-in edit controls, never public display.
+    user
+      ? supabase.from("teams").select("id, name, created_by").eq("id", teamId).maybeSingle()
+      : supabase.from("teams").select("id, name").eq("id", teamId).maybeSingle(),
     supabase.from("team_profiles").select("bio, crest_url, founded_year, home_venue").eq("team_id", teamId).maybeSingle(),
     supabase.rpc("get_follower_count", { p_team_id: teamId }),
-    supabase.auth.getUser(),
   ]);
   if (!team) return null;
-  const user = userData.user;
 
   let isFollowing = false;
   let canEdit = false;
@@ -38,7 +41,7 @@ export async function getTeamProfile(teamId: string): Promise<TeamProfile | null
       .eq("team_id", teamId)
       .eq("user_id", user.id)
       .maybeSingle();
-    canEdit = managed != null || team.created_by === user.id;
+    canEdit = managed != null || ("created_by" in team && team.created_by === user.id);
 
     const { data: follow } = await supabase
       .from("team_follows")

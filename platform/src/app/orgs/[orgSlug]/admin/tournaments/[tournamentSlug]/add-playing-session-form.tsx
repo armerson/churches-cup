@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { Text } from "@/components/language-provider";
 import { addPlayingSession, type FormState } from "../../actions";
 import { WEEKDAYS, type TournamentType } from "@/lib/playing-sessions";
 
@@ -24,13 +25,13 @@ export function AddPlayingSessionForm({
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-2 border-t border-zinc-100 pt-2">
       <label className="flex flex-col gap-1 text-sm">
-        {isWeekly ? "Night" : "Date"}
+        {isWeekly ? <Text>{"Night"}</Text> : <Text>{"Date"}</Text>}
         {isWeekly ? (
           <select name="sessionWeekday" required defaultValue="" className="rounded border border-zinc-300 px-2 py-1">
-            <option value="">Choose…</option>
+            <option value=""><Text>{"Choose…"}</Text></option>
             {WEEKDAYS.map((w) => (
               <option key={w.value} value={w.value}>
-                {w.label}
+                <Text>{w.label}</Text>
               </option>
             ))}
           </select>
@@ -39,15 +40,15 @@ export function AddPlayingSessionForm({
         )}
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        From
+        <Text>{"From"}</Text>
         <input name="sessionStart" type="time" required defaultValue={isWeekly ? "19:00" : "09:00"} className="rounded border border-zinc-300 px-2 py-1" />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        Until
+        <Text>{"Until"}</Text>
         <input name="sessionEnd" type="time" required defaultValue={isWeekly ? "21:00" : "17:00"} className="rounded border border-zinc-300 px-2 py-1" />
       </label>
       <button type="submit" disabled={pending} className="rounded border border-zinc-300 px-3 py-1 text-sm">
-        {pending ? "Adding…" : isWeekly ? "Add night" : "Add day"}
+        {pending ? <Text>{"Adding…"}</Text> : isWeekly ? <Text>{"Add night"}</Text> : <Text>{"Add day"}</Text>}
       </button>
       {state.error && <p className="w-full text-xs text-red-600">{state.error}</p>}
     </form>

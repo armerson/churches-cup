@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Text } from "@/components/language-provider";
+import { getOfficeSettings } from "@/lib/office-settings";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { isOrgAdmin } from "@/lib/orgs";
@@ -41,17 +43,17 @@ async function Gate({ params, searchParams }: Props) {
     return (
       <>
         <PageHeading
-          eyebrow="Build your next competition"
-          title="Create a tournament"
-          description="What kind of tournament is it? You can add competitions, pitches and scheduling afterwards."
+          eyebrow={<Text>{"Build your next competition"}</Text>}
+          title={<Text>{"Create a tournament"}</Text>}
+          description={<Text>{"What kind of tournament is it? You can add competitions, pitches and scheduling afterwards."}</Text>}
         />
         <ul className="flex flex-col gap-3">
           {(Object.keys(TYPE_DESCRIPTION) as TournamentType[]).map((t) => (
             <li key={t}>
               <Link href={`?type=${t}`} className="quick-action">
                 <span>
-                  <strong>{TOURNAMENT_TYPE_LABEL[t]}</strong>
-                  <small>{TYPE_DESCRIPTION[t]}</small>
+                  <strong><Text>{TOURNAMENT_TYPE_LABEL[t]}</Text></strong>
+                  <small><Text>{TYPE_DESCRIPTION[t]}</Text></small>
                 </span>
               </Link>
             </li>
@@ -62,20 +64,23 @@ async function Gate({ params, searchParams }: Props) {
   }
 
   const orgId = await getOrgIdBySlug(orgSlug);
-  const templates = orgId ? await listOrgTournamentTemplates(orgId) : [];
+  const [templates, defaults] = await Promise.all([
+    orgId ? listOrgTournamentTemplates(orgId) : [],
+    getOfficeSettings(orgSlug),
+  ]);
 
   return (
     <>
       <PageHeading
-        eyebrow={TOURNAMENT_TYPE_LABEL[tournamentType]}
-        title="Create a tournament"
-        description="Start with the essentials. Add competitions, pitches, scheduling and branding in your tournament workspace."
+        eyebrow={<Text>{TOURNAMENT_TYPE_LABEL[tournamentType]}</Text>}
+        title={<Text>{"Create a tournament"}</Text>}
+        description={<Text>{"Start with the essentials. Add competitions, pitches, scheduling and branding in your tournament workspace."}</Text>}
       />
       <Link href="?" className="mb-3 inline-block text-sm underline">
-        ← Choose a different tournament type
+        <Text>{"← Choose a different tournament type"}</Text>
       </Link>
       <div className="form-card tournament-create">
-        <NewTournamentForm orgSlug={orgSlug} templates={templates} tournamentType={tournamentType} />
+        <NewTournamentForm orgSlug={orgSlug} templates={templates} defaults={defaults} tournamentType={tournamentType} />
       </div>
     </>
   );

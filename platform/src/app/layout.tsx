@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { RequestLanguage } from "@/components/request-language";
+import { Skeleton } from "@/components/ui";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -44,7 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         <RegisterServiceWorker />
-        <AppShell>{children}</AppShell>
+        <Suspense fallback={<main className="page-container"><Skeleton cards={3} /></main>}><RequestLanguage><AppShell>{children}</AppShell></RequestLanguage></Suspense>
       </body>
     </html>
   );

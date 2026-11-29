@@ -1,4 +1,6 @@
 import "server-only";
+import { isStripeRecipientReady } from "./stripe-readiness";
+import { readRegion } from "./regions";
 import { createClient } from "./supabase/server";
 import { getStripe } from "./stripe";
 
@@ -24,7 +26,7 @@ export async function createCheckoutForRegistration(
 
   const { data: tournament } = await supabase
     .from("tournaments")
-    .select("id, name, entry_fee_cents, org_id, organisations(stripe_account_id, stripe_onboarding_complete)")
+    .select("id, name, entry_fee_cents, settings, org_id, organisations(stripe_account_id, stripe_onboarding_complete)")
     .eq("id", tournamentId)
     .maybeSingle();
 
@@ -43,6 +45,11 @@ export async function createCheckoutForRegistration(
     };
   }
 
+  try {
+    const account = await getStripe().accounts.retrieve(org.stripe_account_id);
+    if (!isStripeRecipientReady(account)) return { checkoutUrl: null, error: "This office must finish payment verification before accepting entry fees." };
+  } catch { return { checkoutUrl: null, error: "Could not verify the organiser’s payment account. Please try again later." }; }
+
   // Goes through a function, not a direct update — see
   // 20261127250000_tighten_registration_updates.sql. Its 30-minute window
   // is what the expires_at below has to match.
@@ -52,6 +59,7 @@ export async function createCheckoutForRegistration(
   if (reserveError) {
     return { checkoutUrl: null, error: reserveError.message };
   }
+  const currency = readRegion(tournament.settings).currency.toLowerCase();
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -60,27 +68,32 @@ export async function createCheckoutForRegistration(
   );
 
   const stripe = getStripe();
-  const session = await stripe.checkout.sessions.create({
-    mode: "payment",
-    line_items: [
-      {
-        quantity: 1,
-        price_data: {
-          currency: "gbp",
-          unit_amount: tournament.entry_fee_cents,
-          product_data: { name: `${tournament.name} — entry fee` },
+  let session;
+  try {
+    session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency,
+            unit_amount: tournament.entry_fee_cents,
+            product_data: { name: `${tournament.name} — entry fee` },
+          },
         },
+      ],
+      payment_intent_data: {
+        application_fee_amount: applicationFeeAmount,
+        transfer_data: { destination: org.stripe_account_id },
       },
-    ],
-    payment_intent_data: {
-      application_fee_amount: applicationFeeAmount,
-      transfer_data: { destination: org.stripe_account_id },
-    },
-    metadata: { registrationId },
-    success_url: `${siteUrl}/registrations/${registrationId}/payment-result?status=success`,
-    cancel_url: `${siteUrl}/registrations/${registrationId}/payment-result?status=cancelled`,
-    expires_at: Math.floor(expiresAt.getTime() / 1000),
-  });
+      metadata: { registrationId },
+      success_url: `${siteUrl}/registrations/${registrationId}/payment-result?status=success`,
+      cancel_url: `${siteUrl}/registrations/${registrationId}/payment-result?status=cancelled`,
+      expires_at: Math.floor(expiresAt.getTime() / 1000),
+    });
+  } catch {
+    return { checkoutUrl: null, error: "Could not open payment checkout. Please contact the organiser to check payment and currency availability." };
+  }
 
   if (!session.url) {
     return { checkoutUrl: null, error: "Stripe did not return a checkout URL." };
@@ -91,6 +104,7 @@ export async function createCheckoutForRegistration(
     provider: "stripe",
     stripe_checkout_session_id: session.id,
     amount_cents: tournament.entry_fee_cents,
+    currency,
     status: "pending",
     idempotency_key: session.id,
   });
