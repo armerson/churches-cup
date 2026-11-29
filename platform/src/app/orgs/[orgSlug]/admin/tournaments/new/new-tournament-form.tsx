@@ -7,6 +7,7 @@ import { COUNTRY_CODES, CURRENCIES, TIME_ZONES } from "@/lib/regions";
 import { DEFAULT_OFFICE, type OfficeSettings } from "@/lib/office-defaults";
 import type { TournamentTemplate } from "@/lib/tournaments";
 import type { TournamentType } from "@/lib/playing-sessions";
+import { LeagueSetupFields, resetLeagueDraft } from "@/components/league-setup-fields";
 import { SessionsFieldset } from "./sessions-fieldset";
 const initialState: CreateTournamentFormState = { error: null };
 // Everything except isPublic (a checkbox, handled separately below).
@@ -183,6 +184,7 @@ export function NewTournamentForm({ orgSlug, templates, defaults = DEFAULT_OFFIC
         </label>
       </fieldset>
 
+      {tournamentType === "weekly" && <LeagueSetupFields orgSlug={orgSlug}/>}
       {tournamentType !== "single_day" && (<SessionsFieldset orgSlug={orgSlug} tournamentType={tournamentType}/>)}
 
       <fieldset className="stack">
@@ -219,6 +221,7 @@ export function NewTournamentForm({ orgSlug, templates, defaults = DEFAULT_OFFIC
         </button>
         <button type="button" onClick={() => {
             clearDraft(orgSlug);
+            resetLeagueDraft(orgSlug);
             formRef.current?.reset();
         }} className="text-xs text-zinc-400 underline"><Text>{"Clear form"}</Text></button>
       </div>

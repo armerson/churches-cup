@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useTransition, useState, createEl
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LANGUAGES, translate, type Language, type Messages } from "@/lib/languages";
+import countryNames from "@/lib/messages/countries.json";
 import { setLanguage } from "@/app/language-actions";
 const LanguageContext = createContext<{ locale: Language; messages: Messages }>({ locale: "en", messages: {} });
 export function LanguageProvider({ locale, messages, children }: { locale: Language; messages: Messages; children: ReactNode }) {
@@ -17,7 +18,7 @@ export function LocalDate({ value, timeZone = "Europe/London", withTime = false 
 }
 export function LocalCountry({ code }: { code: string }) {
   const { locale } = useContext(LanguageContext);
-  return new Intl.DisplayNames([locale], {type:"region"}).of(code) ?? code;
+  return (countryNames[locale] as Record<string,string>)[code] ?? code;
 }
 export function RoundName({ value }: { value: string }) {
   const t = useT();

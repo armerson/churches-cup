@@ -9,7 +9,7 @@ import { BrandingForm } from "./branding-form";
 import { Skeleton, StatusBadge, formatDate } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { isOrgAdmin } from "@/lib/orgs";
-import { getTournamentAdminView } from "@/lib/tournaments";
+import { getTournamentAdminView, getConfirmedEntrants } from "@/lib/tournaments";
 import { getFixtures } from "@/lib/fixtures";
 import { getNotices } from "@/lib/notices";
 import { NoticesSection } from "./notices-section";
@@ -51,9 +51,10 @@ async function AdminContent({ params }: Props) {
     if (!tournament) {
         notFound();
     }
-    const [fixtures, notices] = await Promise.all([
+    const [fixtures, notices, entrants] = await Promise.all([
         getFixtures(tournament.id),
         getNotices(tournament.id),
+        tournament.tournamentType === "weekly" ? getConfirmedEntrants(tournament.id) : Promise.resolve([]),
     ]);
     const groupLabels = [
         ...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null)),
@@ -163,7 +164,7 @@ async function AdminContent({ params }: Props) {
         )}
         <section id="date-timings" className="admin-section wide">
           <h2><Text>{"Date & timings"}</Text></h2>
-          <ScheduleSettingsForm tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} startsAt={tournament.startsAt} endsAt={tournament.endsAt} schedule={tournament.schedule}/>
+          <ScheduleSettingsForm tournamentType={tournament.tournamentType} tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} startsAt={tournament.startsAt} endsAt={tournament.endsAt} schedule={tournament.schedule}/>
         </section>
         {tournament.status === "draft" && (<PublishButton orgSlug={orgSlug} tournamentSlug={tournamentSlug}/>)}
 
@@ -211,7 +212,7 @@ async function AdminContent({ params }: Props) {
           </ul>
           <details className="setup-disclosure">
             <summary><Text>{"Add a competition"}</Text></summary>
-            <AddCompetitionForm tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} competitions={tournament.competitions}/>
+            <AddCompetitionForm weekly={tournament.tournamentType === "weekly"} tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} competitions={tournament.competitions}/>
           </details>
         </section>
 
@@ -243,11 +244,11 @@ async function AdminContent({ params }: Props) {
                 .join("")}
             </p>)}
           <div className="admin-fixture-forms">
-            <GenerateFixturesForm tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} competitions={tournament.competitions}/>
+            <GenerateFixturesForm weekly={tournament.tournamentType === "weekly"} leagueSetup={tournament.leagueSetup} entrants={entrants} tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} competitions={tournament.competitions}/>
             <GenerateKnockoutForm tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} competitions={tournament.competitions}/>
-            <ScheduleGroupsForm schedule={tournament.schedule} tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} groupLabels={groupLabels} pitches={tournament.pitches}/>
-            <ScheduleLeagueForm schedule={tournament.schedule} tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} hasLeagueFixtures={groupLabels.length > 0} pitches={tournament.pitches}/>
-            <ScheduleKnockoutsForm schedule={tournament.schedule} tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} competitions={tournament.competitions} pitches={tournament.pitches}/>
+            {tournament.tournamentType === "single_day" && <ScheduleGroupsForm schedule={tournament.schedule} tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} groupLabels={groupLabels} pitches={tournament.pitches}/>}
+            {tournament.tournamentType === "single_day" && <ScheduleLeagueForm schedule={tournament.schedule} tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} hasLeagueFixtures={groupLabels.length > 0} pitches={tournament.pitches}/>}
+            {tournament.tournamentType === "single_day" && <ScheduleKnockoutsForm schedule={tournament.schedule} tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} competitions={tournament.competitions} pitches={tournament.pitches}/>}
           </div>
           <Link href={`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`} className="button self-start"><Text>{"View fixtures & standings"}</Text></Link>
         </section>

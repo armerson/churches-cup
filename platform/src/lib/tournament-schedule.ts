@@ -77,11 +77,11 @@ export function readSchedule(settings: unknown): TournamentSchedule {
   return result;
 }
 
-export function parseScheduleForm(form: FormData):
+export function parseScheduleForm(form: FormData, options: { openEnded?: boolean } = {}):
   { error: string; data?: never } |
   { error: null; data: { startsAt: string | null; endsAt: string | null; schedule: TournamentSchedule } } {
   const get = (name: string) => String(form.get(name) ?? "").trim();
-  const startsAt = get("startsAt"), endsAt = get("endsAt");
+  const startsAt = get("startsAt"), endsAt = options.openEnded ? "" : get("endsAt");
   if ((startsAt && !validDate(startsAt)) || (endsAt && !validDate(endsAt)))
     return { error: "Choose valid tournament dates." };
   if (endsAt && (!startsAt || endsAt < startsAt))
@@ -101,7 +101,7 @@ export function parseScheduleForm(form: FormData):
   for (const key of ["groupStartAt", "knockoutStartAt"] as const) {
     const value = get(key);
     if (value && !parseUKDateTime(value, schedule.timeZone)) return { error: "Choose a valid stage start time in the tournament time zone, outside the clock-change hour." };
-    if (value && (!startsAt || value.slice(0, 10) < startsAt || value.slice(0, 10) > (endsAt || startsAt)))
+    if (value && (!startsAt || value.slice(0, 10) < startsAt || (!options.openEnded && value.slice(0, 10) > (endsAt || startsAt))))
       return { error: "Group and knockout starts must fall within the tournament dates." };
     schedule[key] = value;
   }

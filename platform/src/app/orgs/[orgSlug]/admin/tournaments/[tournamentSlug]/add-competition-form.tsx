@@ -14,7 +14,8 @@ const PRESETS = [
     { label: "3rd place per group", start: "3", end: "3" },
     { label: "Bottom team per group", start: "4", end: "4" },
 ];
-export function AddCompetitionForm({ tournamentId, orgSlug, tournamentSlug, competitions, }: {
+export function AddCompetitionForm({ tournamentId, orgSlug, tournamentSlug, competitions, weekly=false, }: {
+    weekly?: boolean;
     tournamentId: string;
     orgSlug: string;
     tournamentSlug: string;
@@ -29,9 +30,9 @@ export function AddCompetitionForm({ tournamentId, orgSlug, tournamentSlug, comp
       <div className="flex items-end gap-2">
         <label className="flex flex-col gap-1 text-sm"><Text>{"Competition name"}</Text><input name="name" type="text" placeholder={t("e.g. Championship")} required className="rounded border border-zinc-300 px-2 py-1"/>
         </label>
-        <select name="format" defaultValue="knockout" className="rounded border border-zinc-300 px-2 py-1 text-sm">
+        <select name="format" defaultValue={weekly ? "round_robin" : "knockout"} className="rounded border border-zinc-300 px-2 py-1 text-sm">
           <option value="knockout"><Text>{"Knockout"}</Text></option>
-          <option value="round_robin"><Text>{"Round robin"}</Text></option>
+          <option value="round_robin"><Text>{weekly ? "League (round robin)" : "Round robin"}</Text></option>
           <option value="groups_then_knockout"><Text>{"Groups then knockout"}</Text></option>
         </select>
       </div>

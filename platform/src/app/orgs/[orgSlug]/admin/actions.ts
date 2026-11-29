@@ -26,6 +26,7 @@ import { isOrgAdmin } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getTournamentAudienceUserIds, sendPushToUsers } from "@/lib/push";
 import { COUNTRY_CODES, isCurrency } from "@/lib/regions";
+import { assignLeagueTeams, parseLeagueSetup } from "@/lib/league-setup";
 import { DEFAULT_SCHEDULE, formatUKDateTime, scheduleWindowError, validTimeZone, parseScheduleForm, parseUKDateTime } from "@/lib/tournament-schedule";
 import {
   parsePlayingSessions,
@@ -44,15 +45,17 @@ export async function saveTournamentSchedule(
 ): Promise<{ error: string | null; saved: boolean }> {
   if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug)))
     return { error: "You do not have permission to edit this tournament.", saved: false };
-  const parsed = parseScheduleForm(formData);
-  if (parsed.error !== null) return { error: parsed.error, saved: false };
   const supabase = await createClient();
   const { data, error: readError } = await supabase.from("tournaments")
-    .select("settings").eq("id", tournamentId).single();
+    .select("settings,tournament_type").eq("id", tournamentId).single();
   if (readError || !data) return { error: "Could not load the tournament settings. Please try again.", saved: false };
+  const weekly = data.tournament_type === "weekly";
+  const parsed = parseScheduleForm(formData, { openEnded: weekly });
+  if (parsed.error !== null) return { error: parsed.error, saved: false };
   const settings = data.settings && typeof data.settings === "object" && !Array.isArray(data.settings) ? data.settings : {};
   const { error } = await supabase.from("tournaments").update({
-    starts_at: parsed.data.startsAt, ends_at: parsed.data.endsAt,
+    starts_at: parsed.data.startsAt,
+    ...(weekly ? {} : { ends_at: parsed.data.endsAt }),
     settings: { ...settings, schedule: parsed.data.schedule },
   }).eq("id", tournamentId).select("id").single();
   if (error) return { error: "Could not save the date and timings. Please try again.", saved: false };
@@ -215,6 +218,8 @@ export async function createTournament(
   const matchFeeCents = matchFeeRaw ? Math.round(Number.parseFloat(matchFeeRaw) * 100) : null;
   if (matchFeeCents != null && matchFeeCents > 99999999)
     return { error: "Match fee must be a valid amount.", values };
+  const leagueSetup = tournamentType === "weekly" ? parseLeagueSetup(formData) : null;
+  if (leagueSetup?.error) return {error:leagueSetup.error,values};
   const parsedSessions = parsePlayingSessions(tournamentType, formData, startsAt, endsAt);
   if (parsedSessions.error !== null) {
     return { error: parsedSessions.error, values };
@@ -247,7 +252,7 @@ export async function createTournament(
       ends_at: parsedSessions.endsAt,
       venue,
       entry_fee_cents: entryFeeCents,
-      settings: { region: { country, currency }, schedule: { ...DEFAULT_SCHEDULE, timeZone } },
+      settings: { ...(leagueSetup?.data ? {leagueSetup:leagueSetup.data} : {}), region: { country, currency }, schedule: { ...DEFAULT_SCHEDULE, timeZone } },
       registration_closes_at: registrationClosesAt,
       website_registration_opens_at: websiteRegistrationOpensAt,
       app_registration_opens_at: appRegistrationOpensAt,
@@ -914,6 +919,8 @@ export async function generateGroupFixtures(
   _prevState: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug))) return {error:"Not authorised."};
+  const tournament = await getTournamentBySlug(orgSlug,tournamentSlug);
   const competitionId = String(formData.get("competitionId") ?? "");
   const groupCountRaw = String(formData.get("groupCount") ?? "1");
   const groupCount = Math.max(1, Number.parseInt(groupCountRaw, 10) || 1);
@@ -925,8 +932,14 @@ export async function generateGroupFixtures(
 
   const supabase = await createClient();
 
-  // No permission check here either — fixtures INSERT is gated by the
-  // same administers_tournament() RLS policy as competitions/pitches.
+  const {data:competition,error:competitionError}=await supabase.from("competitions").select("id,format").eq("id",competitionId).eq("tournament_id",tournamentId).maybeSingle();
+  if(competitionError||!competition||competition.format === "knockout")return {error:"Choose a league or round-robin competition in this tournament."};
+  const {data:existing,error:existingError}=await supabase.from("fixtures").select("id").eq("tournament_id",tournamentId).eq("competition_id",competitionId).limit(1).maybeSingle();
+  if(existingError)return {error:"Could not check existing fixtures."};
+  if(existing)return {error:"This competition already has fixtures. Choose its structure before generating fixtures, or clear preview test fixtures first. Existing results will not be replaced automatically."};
+
+  // Exact tournament/competition ownership was checked above. The caller’s
+  // RLS client independently authorises each registration read and write.
   const { data: registrations, error: regError } = await supabase
     .from("registrations")
     .select("id")
@@ -942,15 +955,30 @@ export async function generateGroupFixtures(
     };
   }
 
-  const groups = splitIntoGroups(
-    registrations.map((r) => r.id as string),
-    groupCount,
-  );
+  let groups: string[][];
+  let labels: string[];
+  if (tournament?.tournamentType === "weekly") {
+    const parsed=parseLeagueSetup(formData);
+    if(parsed.error !== null)return {error:parsed.error};
+    const assigned=assignLeagueTeams(registrations.map(r=>r.id as string),parsed.data,formData);
+    if(assigned.error !== null)return {error:assigned.error};
+    groups=assigned.groups;labels=parsed.data.names;
+    const {data:row,error:settingsError}=await supabase.from("tournaments").select("settings").eq("id",tournamentId).single();
+    if(settingsError||!row)return {error:"Could not load the tournament settings. Please try again."};
+    const settings=row.settings&&typeof row.settings==="object"&&!Array.isArray(row.settings)?row.settings:{};
+    const {error:saveError}=await supabase.from("tournaments").update({settings:{...settings,leagueSetup:parsed.data}}).eq("id",tournamentId).select("id").single();
+    if(saveError)return {error:"Could not save the league structure."};
+  } else {
+    if(!Number.isInteger(Number(groupCountRaw))||groupCount<1||groupCount>26)return {error:"Choose between 1 and 26 groups."};
+    if(registrations.length<groupCount*2)return {error:"Every group or division needs at least two confirmed teams."};
+    groups=splitIntoGroups(registrations.map(r=>r.id as string),groupCount);
+    labels=groups.map((_,i)=>GROUP_LETTERS[i]??String(i+1));
+  }
 
   const allFixtures = (
     await Promise.all(
       groups.map((group, i) =>
-        generateRoundRobinFixtures(GROUP_LETTERS[i] ?? String(i + 1), group, legs),
+        generateRoundRobinFixtures(labels[i], group, legs),
       ),
     )
   ).flat();

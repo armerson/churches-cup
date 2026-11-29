@@ -231,3 +231,26 @@ all four language pages, and notification-preference saving after a reload
 Real cross-border charges, new bank onboarding and live fixture writes were
 not performed. Office defaults do not replace Stripe’s country-specific
 verification or guarantee payout eligibility.
+
+
+## Weekly league setup follow-up
+
+Weekly creation now explicitly supports one league, multiple groups or named
+divisions (1–26, with at least two teams per group). The structure is stored
+in the existing `settings.leagueSetup` JSON; no new database permissions or
+schema changes are required. Confirmed teams are assigned to their group or
+division before round-robin fixtures are generated. Recorded/previously
+generated fixtures are never silently replaced.
+
+The organiser timing form hides the weekly end date and daily/stage starts
+owned by playing sessions. Timing edits do not write the computed `ends_at`;
+publishing a session schedule remains responsible for the season end. Weekly
+and multi-day dashboards use the playing-session scheduler rather than showing
+conflicting legacy scheduling forms. Country display names are shared static
+translations so browser/Node internationalisation differences cannot remount
+and reset these forms during hydration.
+
+Verified with 80 tests, typecheck, lint and production build, plus a local
+browser preview using synthetic teams: 390px layout without overflow, three
+groups, custom division names, team assignments, a single league, draft
+restoration and no editable end-date fields. No live fixtures were changed.
