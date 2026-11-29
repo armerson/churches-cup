@@ -21,6 +21,10 @@ export type FixtureWithTeams = {
   id: string;
   competitionId: string | null;
   competitionName: string;
+  // Drives first-name-only scorer display in components/match-card.tsx
+  // — read-only display, never affects the stored full name or the
+  // score-edit form's pre-fill (see 20261129290000_junior_safeguarding.sql).
+  isJunior: boolean;
   bracketMatchId: number | null;
   round: string | null;
   groupLabel: string | null;
@@ -61,7 +65,7 @@ type FixtureQueryRow = {
   pitch_id: string | null;
   scheduled_at: string | null;
   duration_minutes?: number | null;
-  competition: Relation<{ name: string }>;
+  competition: Relation<{ name: string; is_junior: boolean }>;
   pitch?: Relation<{ name: string; colour: string | null }>;
   team1: Relation<{
     id: string;
@@ -103,13 +107,13 @@ export async function getFixtures(
     client != null || !!(await supabase.auth.getUser()).data.user;
   const publicFields =
     `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at, duration_minutes,
-       competition:competitions(name), pitch:pitches(name, colour),
+       competition:competitions(name, is_junior), pitch:pitches(name, colour),
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
        scores(score1, score2, pen_score1, pen_score2, status, scorers1, scorers2)` as const;
   const privateFields =
     `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at, duration_minutes,
-       competition:competitions(name), pitch:pitches(name, colour),
+       competition:competitions(name, is_junior), pitch:pitches(name, colour),
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
        scores(score1, score2, pen_score1, pen_score2, status, submitted_by, dispute_note, scorers1, scorers2)` as const;
@@ -118,7 +122,7 @@ export async function getFixtures(
   // independent of the display enrichment, even when a pitch is assigned.
   const internalFields =
     `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at,
-       competition:competitions(name),
+       competition:competitions(name, is_junior),
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
        scores(score1, score2, pen_score1, pen_score2, status, submitted_by, dispute_note, scorers1, scorers2)` as const;
@@ -156,6 +160,7 @@ export async function getFixtures(
       id: row.id,
       competitionId: row.competition_id,
       competitionName: competition?.name ?? "Knockout",
+      isJunior: competition?.is_junior ?? false,
       bracketMatchId: row.bracket_match_id,
       round: row.round,
       groupLabel: row.group_label,

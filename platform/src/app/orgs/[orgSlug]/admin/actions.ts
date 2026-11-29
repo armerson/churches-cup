@@ -252,6 +252,7 @@ export async function addCompetition(
   // public open-age ones.
   const suppressRaw = String(formData.get("suppressPublicResults") ?? "inherit");
   const suppressPublicResults = suppressRaw === "inherit" ? null : suppressRaw === "true";
+  const isJunior = formData.get("isJunior") === "on";
 
   if (!name) {
     return { error: "Competition name is required." };
@@ -270,6 +271,7 @@ export async function addCompetition(
     feeder_competition_id: feederCompetitionId,
     age_category: ageCategory,
     suppress_public_results: suppressPublicResults,
+    is_junior: isJunior,
   });
 
   if (error) {
@@ -324,6 +326,27 @@ export async function cycleCompetitionSuppression(
   const next = currentValue === null ? true : currentValue === true ? false : null;
   const supabase = await createClient();
   await supabase.from("competitions").update({ suppress_public_results: next }).eq("id", competitionId);
+
+  redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+}
+
+// Toggles a competition's is_junior flag, so an admin can mark one
+// junior after fixtures already exist too, not just at creation time —
+// same reasoning as cycleCompetitionSuppression above. Affects display
+// only (first-name-only scorer rendering, lib/fixtures.ts/match-card.tsx);
+// never touches the stored full names.
+export async function toggleCompetitionJunior(
+  competitionId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  currentValue: boolean,
+) {
+  if (!(await isOrgAdmin(orgSlug))) {
+    redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+  }
+
+  const supabase = await createClient();
+  await supabase.from("competitions").update({ is_junior: !currentValue }).eq("id", competitionId);
 
   redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
 }

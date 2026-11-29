@@ -12,7 +12,7 @@ import { getFixtures } from "@/lib/fixtures";
 import { getNotices } from "@/lib/notices";
 import { NoticesSection } from "./notices-section";
 import { AddCompetitionForm } from "./add-competition-form";
-import { cycleCompetitionSuppression } from "../../actions";
+import { cycleCompetitionSuppression, toggleCompetitionJunior } from "../../actions";
 import { DeleteCompetitionButton } from "./delete-competition-button";
 import { AddPitchForm } from "./add-pitch-form";
 import { PublishButton } from "./publish-button";
@@ -212,6 +212,17 @@ async function AdminContent({ params }: Props) {
                           : c.suppressPublicResults === false
                             ? "Results public"
                             : "Follows tournament"}
+                      </button>
+                    </form>
+                    <form action={toggleCompetitionJunior.bind(null, c.id, orgSlug, tournamentSlug, c.isJunior)}>
+                      <button
+                        type="submit"
+                        className={`rounded border px-2 py-0.5 text-xs ${
+                          c.isJunior ? "border-blue-600 text-blue-700" : "border-zinc-300 text-zinc-500"
+                        }`}
+                        title="Click to toggle first-name-only scorer display for this competition"
+                      >
+                        {c.isJunior ? "First names only" : "Full names"}
                       </button>
                     </form>
                     <DeleteCompetitionButton

@@ -1059,14 +1059,59 @@ default to suppressed leaves the explicitly-public-overridden
 competition still visible; a signed-in org admin always sees both
 regardless.
 
-**Still a known gap, not solved**: "first names only" for junior
-scorer/roster display (the other half of churches-cup's original
-requirement) isn't built — rosters already have no `anon` grant at all
-(so junior player names were never public to begin with), but a
-signed-in viewer (another team's manager, a volunteer) still sees full
-names anywhere a roster or scorer list renders. Treat per-competition
-suppression as one real gap closed, not the whole safeguarding story
-finished.
+**Junior scorer display + suppression-bypass fix (done,
+`20261129290000_junior_safeguarding.sql`)** closes both halves of
+the gap this section used to flag:
+
+1. **The suppression bypass was wider than it needed to be.** The
+   fixtures/scores SELECT policies' role branch bypassed
+   `suppress_public_results` entirely for ANY org member with the
+   volunteer/referee/club_admin role — not just org_admin/
+   tournament_admin, who actually administer the tournament and write
+   scores. A volunteer with no connection whatsoever to a specific
+   suppressed junior competition could still see its full fixtures/
+   scores (including full scorer names) via that bypass. Narrowed so
+   only org_admin/tournament_admin bypass suppression; volunteer/
+   referee/club_admin now follow the same "not suppressed" rule a
+   public visitor does — while still keeping the one thing that
+   bypass branch legitimately exists for, seeing a PRIVATE
+   tournament's fixtures/scores at all (a private tournament has no
+   `is_public` fallback, so without some role-based branch a
+   volunteer helping run one could see nothing). Verified locally with
+   a four-way scenario: `anon` is correctly blocked from a suppressed
+   public competition; a volunteer with only a broad org membership
+   (no closer connection to that competition) is now ALSO blocked from
+   it — the bug this closes — while still seeing a different, private,
+   non-suppressed tournament's fixtures; an org_admin still sees
+   everything regardless of suppression; a total outsider sees
+   neither.
+2. **First names only for junior scorers, built.** New
+   `competitions.is_junior` (an explicit admin-set flag — not a
+   string-match against the free-text `age_category`, which stays
+   purely informational per this section's own existing note), toggled
+   at competition creation or afterwards via a button on the admin
+   tournament page, same pattern as the suppression cycle button.
+   `lib/fixtures.ts` carries it through as `FixtureWithTeams.isJunior`;
+   `components/match-card.tsx`'s `scorerSummary()` truncates each
+   scorer name to its first word ONLY in this read-only display
+   function. **Deliberately not done at the data layer** (not in
+   `getFixtures()`'s returned data, not in the stored `scores` row):
+   the score-EDIT form (`fixture-controls.tsx`) reads
+   `fixture.score.scorers1/2` directly to pre-fill itself, and
+   truncating there would have meant re-saving a junior score silently
+   replaced the real full name with just a first name — a real
+   data-loss risk that was caught by tracing the edit form's own data
+   source before writing this, not by testing after the fact.
+   `anon`'s existing column-restricted grant on `competitions`
+   (already flagged elsewhere in this file as something new columns
+   always need) got the same `grant select (is_junior)` addition this
+   session has added for every prior new column on that table.
+
+Rosters themselves already have no `anon` grant at all (junior player
+names were never public there to begin with) and the roster PAGE is
+already gated to just the team's own manager/tournament admins — the
+leak was always specifically the cross-team-visible scorer list on the
+match centre, which is what both fixes above target.
 
 # Business rules worth knowing before changing related code
 
@@ -1089,6 +1134,42 @@ finished.
 - The Stripe platform fee (`PLATFORM_FEE_BPS` in `lib/payments.ts`) is a
   placeholder value, not a pricing decision — don't treat its current
   number as meaningful.
+
+# Consolidation phase — preparing for a closed beta with real team managers
+
+Having built out the core platform (tournaments, community, push,
+PWA), the current phase is deliberately NOT new features — it's
+reviewing and hardening what already exists before real Churches Cup
+team managers use it. Decisions already made (so later work doesn't
+need to re-litigate them):
+
+- **Photo consent**: no new consent-management UI — relying on
+  whatever photo consent Ambassadors FC already collects at team
+  registration elsewhere. Nothing to build here specifically.
+- **Membership approval/revocation scope**: team invite-link
+  supporters only (`team_supporters`/`team_invite_links`,
+  `20261129250000`) — NOT org-level role revocation. A manager should
+  be able to approve a join request before it grants community
+  access (currently instant on following the link), and remove an
+  existing supporter.
+- **Personalised feed**: stays the single `/community` feed — posts
+  from teams the viewer follows or manages are surfaced/prioritised
+  within it, nothing hidden, no separate tab.
+- **App-exclusive early registration**: explicitly OUT of scope for
+  this phase. `register_team_for_tournament()`'s `p_channel` plumbing
+  stays as infrastructure-only until a real native app exists — see
+  "Business rules worth knowing" above. Don't build a PWA-detection
+  stand-in for this without being asked again.
+
+Slices closed so far this phase: junior scorer display + the
+suppression-bypass RLS fix (above). Still to come: photo storage
+cleanup on delete, notices/posts deletion sync, invite-link
+redirect-through-sign-in, team-supporter approval/revocation, the
+personalised feed, and a real-browser/mobile/registration/payment/
+multi-tenant testing pass (this sandbox has Playwright + a pre-
+installed Chromium available, finally closing the "never exercised
+against a real browser" gap repeated throughout this file — to be
+run against a disposable test org, never real Churches Cup data).
 
 # Working conventions
 

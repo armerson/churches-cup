@@ -26,9 +26,15 @@ export function finishLabel(iso: string | null, durationMinutes: number | null):
     timeZone: "Europe/London",
   });
 }
-function scorerSummary(names: string[]) {
+// Read-only display truncation only — the full name stays stored and
+// is still what pre-fills the score-edit form (fixture-controls.tsx
+// reads fixture.score.scorers1/2 directly, not through this function),
+// so editing a junior competition's score never re-saves a truncated
+// name over the real one. See 20261129290000_junior_safeguarding.sql.
+function scorerSummary(names: string[], isJunior: boolean) {
+  const display = isJunior ? names.map((n) => n.trim().split(/\s+/)[0] || n) : names;
   const counts = new Map<string, number>();
-  for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
+  for (const n of display) counts.set(n, (counts.get(n) ?? 0) + 1);
   return [...counts]
     .map(([n, count]) => (count > 1 ? `${n} (${count})` : n))
     .join(", ");
@@ -128,12 +134,12 @@ export function MatchCard({
           )}
           {!!s?.scorers1.length && (
             <p>
-              {f.team1Name}: {scorerSummary(s.scorers1)}
+              {f.team1Name}: {scorerSummary(s.scorers1, f.isJunior)}
             </p>
           )}
           {!!s?.scorers2.length && (
             <p>
-              {f.team2Name}: {scorerSummary(s.scorers2)}
+              {f.team2Name}: {scorerSummary(s.scorers2, f.isJunior)}
             </p>
           )}
           {s?.status === "disputed" && (

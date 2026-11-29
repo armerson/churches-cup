@@ -181,6 +181,11 @@ export type Competition = {
   // "Safeguarding" note — this is what closes that known gap).
   ageCategory: string | null;
   suppressPublicResults: boolean | null;
+  // Shows scorer names as first-name-only wherever they're displayed
+  // read-only (lib/fixtures.ts / components/match-card.tsx) — see
+  // 20261129290000_junior_safeguarding.sql. An explicit admin-set flag,
+  // not derived from ageCategory's free text.
+  isJunior: boolean;
 };
 export type Pitch = { id: string; name: string; colour: string | null };
 
@@ -211,7 +216,7 @@ export async function getTournamentAdminView(
     supabase
       .from("competitions")
       .select(
-        "id, name, format, advance_from_position_start, advance_from_position_end, feeder_competition_id, age_category, suppress_public_results",
+        "id, name, format, advance_from_position_start, advance_from_position_end, feeder_competition_id, age_category, suppress_public_results, is_junior",
       )
       .eq("tournament_id", tournament.id),
     supabase
@@ -231,6 +236,7 @@ export async function getTournamentAdminView(
       feederCompetitionId: c.feeder_competition_id,
       ageCategory: c.age_category,
       suppressPublicResults: c.suppress_public_results,
+      isJunior: c.is_junior,
     })),
     pitches: pitches.data ?? [],
   };

@@ -86,6 +86,10 @@ export function AddCompetitionForm({
             <option value="true">Always hidden (junior/safeguarding)</option>
           </select>
         </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input name="isJunior" type="checkbox" />
+          Junior competition (show scorers as first name only)
+        </label>
       </div>
 
       <div className="flex flex-col gap-2 border-t border-zinc-100 pt-2">
