@@ -196,25 +196,33 @@ private `teams.created_by` column anonymously; failed notification-preference
 updates restore their previous values and report an error; junior scorer
 leaderboards shorten display names without merging different full names.
 
-Remaining confirmed production gaps:
+Resolved in the security/internationalisation release:
 
-- `team_profiles` and `notification_preferences` are absent from the live
-  PostgREST schema (`PGRST205`, 29 November). The corresponding existing
-  migrations (`20261129230000_team_profiles.sql` and
-  `20261129270000_notification_preferences.sql`) require a separately reviewed
-  live rollout. Successful page rendering does not prove saving/following
-  works while those tables are missing.
-- Junior first-name formatting is application display behaviour. Public score
-  column grants still include `scorers1/scorers2`; a public junior competition
-  with results enabled can expose stored full names through direct Data API
-  reads. This needs database-side redaction/access design and verification,
-  not another display-only truncation. No live access policies were changed
-  during this review.
-- Full interface translations and legal-entity/country-aware Stripe Connect
-  onboarding remain rollout work. A tournament's country/currency selection
-  does not establish that an overseas national office can accept payouts.
+- Live `team_profiles`, `team_follows` and `notification_preferences` are
+  installed. Public follower counts are separate from private individual
+  follows/preferences; only team managers can edit profiles.
+- Browser fixture readers use `get_fixture_scorers`, which enforces visibility
+  and junior first-name redaction in Postgres. Opaque scorer IDs preserve
+  separate totals for juniors sharing a first name. Only authorised managers
+  and organisers receive full names for editing. Browser roles cannot select
+  the raw scorer columns; stored names and results are retained.
+- English, Spanish, Albanian and Czech cover navigation, public discovery,
+  authentication, team management, matchday and organiser forms. The header
+  selector persists a validated cookie, with browser-language negotiation and
+  national-office defaults for office admins. URLs and OAuth callbacks stay
+  unchanged. User content is not machine-translated.
+- Office admins configure their legal entity/country, default currency, time
+  zone and language under **Office & payments**. New events inherit regional
+  defaults. Stripe onboarding validates country availability, reuses existing
+  accounts and keeps verification/bank details on Stripe. Checkout verifies
+  live transfer/payout readiness before reserving a place. Unsupported offices
+  can still organise free events.
 
-Real cross-border charges, live organiser scheduling writes and notification
-saves were not exercised during this read-only production review. Local
-scheduler/action tests and mocked payment tests cover those code paths without
-changing tournament fixtures or charging a card.
+Validation: 53 application tests; real Postgres anonymous, unrelated-user,
+manager and office-admin role tests (`tests/sql/privacy-and-office.sql`);
+TypeScript, lint, production build; populated screen rendering and browser
+language-switch/mobile-layout checks. Run the SQL test only against a disposable
+Postgres database whose name contains `test`; it rolls back its fixtures.
+Real cross-border charges, new bank onboarding and live fixture writes were
+not performed. Office defaults do not replace Stripe’s country-specific
+verification or guarantee payout eligibility.

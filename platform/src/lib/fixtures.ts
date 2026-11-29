@@ -15,15 +15,16 @@ export type FixtureScore = {
   // separated scorer fields, just stored as a real jsonb array instead.
   scorers1: string[];
   scorers2: string[];
+  scorerIds1?: string[];
+  scorerIds2?: string[];
 };
 
 export type FixtureWithTeams = {
   id: string;
   competitionId: string | null;
   competitionName: string;
-  // Drives first-name-only scorer display in components/match-card.tsx
-  // — read-only display, never affects the stored full name or the
-  // score-edit form's pre-fill (see 20261129290000_junior_safeguarding.sql).
+  // Public scorer names are redacted by get_fixture_scorers in Postgres.
+  // Authorised editors receive full names without changing stored values.
   isJunior: boolean;
   bracketMatchId: number | null;
   round: string | null;
@@ -85,8 +86,8 @@ type FixtureQueryRow = {
     status: FixtureScore["status"];
     submitted_by?: string | null;
     dispute_note?: string | null;
-    scorers1: string[];
-    scorers2: string[];
+    scorers1?: string[];
+    scorers2?: string[];
   }>;
 };
 
@@ -110,13 +111,13 @@ export async function getFixtures(
        competition:competitions(name, is_junior), pitch:pitches(name, colour),
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
-       scores(score1, score2, pen_score1, pen_score2, status, scorers1, scorers2)` as const;
+       scores(score1, score2, pen_score1, pen_score2, status)` as const;
   const privateFields =
     `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at, duration_minutes,
        competition:competitions(name, is_junior), pitch:pitches(name, colour),
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
-       scores(score1, score2, pen_score1, pen_score2, status, submitted_by, dispute_note, scorers1, scorers2)` as const;
+       scores(score1, score2, pen_score1, pen_score2, status, submitted_by, dispute_note)` as const;
   // Bracket computation needs scores and entrants, not display-only pitch labels.
   // Its backend role deliberately has no pitch-table grant. Keep this read
   // independent of the display enrichment, even when a pitch is assigned.
@@ -142,6 +143,16 @@ export async function getFixtures(
 
   if (error || !data) return [];
 
+  const names = new Map<string, { scorers1: string[]; scorers2: string[]; scorer_ids1?: string[]; scorer_ids2?: string[] }>();
+  if (!client && data.length) {
+    for (let offset = 0; offset < data.length; offset += 512) {
+      const { data: scorerRows, error: scorerError } = await supabase.rpc("get_fixture_scorers", {
+        p_fixture_ids: data.slice(offset, offset + 512).map((row) => row.id),
+      });
+      if (scorerError) throw new Error("Could not load protected scorer details.");
+      for (const row of scorerRows ?? []) names.set(row.fixture_id, row);
+    }
+  }
   return data.map((row) => {
     const team1 = Array.isArray(row.team1) ? row.team1[0] : row.team1;
     const team2 = Array.isArray(row.team2) ? row.team2[0] : row.team2;
@@ -207,8 +218,10 @@ export async function getFixtures(
               typeof scoreRow.dispute_note === "string"
                 ? scoreRow.dispute_note
                 : null,
-            scorers1: Array.isArray(scoreRow.scorers1) ? scoreRow.scorers1 : [],
-            scorers2: Array.isArray(scoreRow.scorers2) ? scoreRow.scorers2 : [],
+            scorerIds1: names.get(row.id)?.scorer_ids1,
+            scorerIds2: names.get(row.id)?.scorer_ids2,
+            scorers1: client && Array.isArray(scoreRow.scorers1) ? scoreRow.scorers1 : names.get(row.id)?.scorers1 ?? [],
+            scorers2: client && Array.isArray(scoreRow.scorers2) ? scoreRow.scorers2 : names.get(row.id)?.scorers2 ?? [],
           }
         : null,
     };

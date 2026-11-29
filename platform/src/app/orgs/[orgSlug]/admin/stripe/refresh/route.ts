@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { type NextRequest } from "next/server";
 import { startStripeOnboarding } from "../actions";
 
@@ -9,4 +10,5 @@ export async function GET(
 ) {
   const { orgSlug } = await params;
   await startStripeOnboarding(orgSlug);
+  redirect(`/orgs/${orgSlug}/admin/settings?payments=check-required`);
 }

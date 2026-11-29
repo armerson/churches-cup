@@ -24,9 +24,9 @@ test("Checkout and payment records use the same event currency and connected org
     const tournament = { id: "t1", name: "Cup", entry_fee_cents: 12500, settings: { region: { country: "CZ", currency } }, organisations: { stripe_account_id: "acct_organiser", stripe_onboarding_complete: true } };
     const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: tournament }), insert: async (payload) => { payment = payload; return { error: null }; } };
     const payments = load("lib/payments.ts", {
-      "./regions": regions,
+      "./regions": regions, "./stripe-readiness": load("lib/stripe-readiness.ts"),
       "./supabase/server": { createClient: async () => ({ from: () => query, rpc: async () => { reservations++; return { error: null }; } }) },
-      "./stripe": { getStripe: () => ({ checkout: { sessions: { create: async (payload) => { checkout = payload; return { id: "cs_test", url: "https://checkout.stripe.com/test" }; } } } }) },
+      "./stripe": { getStripe: () => ({ accounts: {retrieve: async () => ({capabilities:{transfers:"active"},payouts_enabled:true,requirements:{}})}, checkout: { sessions: { create: async (payload) => { checkout = payload; return { id: "cs_test", url: "https://checkout.stripe.com/test" }; } } } }) },
     });
     assert.equal((await payments.createCheckoutForRegistration("r1", "t1")).error, null);
     assert.equal(checkout.line_items[0].price_data.currency, currency.toLowerCase());
@@ -56,4 +56,17 @@ test("new tournaments persist country, currency and local registration times; in
   assert.equal(payload.registration_closes_at, "2027-06-12T08:00:00.000Z");
   for (const change of [{ currency: "FAKE" }, { country: "invalid" }, { timeZone: "invalid" }, { entryFee: "1.999" }, { registrationClosesAt: "2027-03-28T02:30" }]) assert((await actions.createTournament("ambassadors-cz", {}, form(change))).error);
   assert.equal(writes, 1);
+});
+
+test("an unverified connected recipient cannot reserve a place or open Checkout", async () => {
+  let writes = 0;
+  const tournament = { entry_fee_cents: 1000, organisations: { stripe_account_id: "acct_pending", stripe_onboarding_complete: true } };
+  const query = {select:()=>query,eq:()=>query,maybeSingle:async()=>({data:tournament})};
+  const payments = load("lib/payments.ts", {
+    "./regions":regions,"./stripe-readiness":load("lib/stripe-readiness.ts"),
+    "./supabase/server":{createClient:async()=>({from:()=>query,rpc:async()=>{writes++;}})},
+    "./stripe":{getStripe:()=>({accounts:{retrieve:async()=>({capabilities:{transfers:"pending"},payouts_enabled:false})},checkout:{sessions:{create:async()=>{writes++;}}}})},
+  });
+  assert((await payments.createCheckoutForRegistration("r1","t1")).error);
+  assert.equal(writes,0);
 });

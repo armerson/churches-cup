@@ -131,12 +131,13 @@ export function getTopScorers(
     const score = fixture.score;
     if (!score || (score.status !== "confirmed" && score.status !== "pending"))
       continue;
-    for (const name of [...score.scorers1, ...score.scorers2]) {
+    for (const [names, ids] of [[score.scorers1, score.scorerIds1], [score.scorers2, score.scorerIds2]] as const) for (const [index, name] of names.entries()) {
       if (!name) continue;
       // Aggregate real identities before shortening the display name. Two
       // different juniors called Alex must not become one leading scorer,
       // nor inherit an adult's public full-name label.
-      const key = `${fixture.isJunior ? "junior" : "open"}:${name}`;
+      const identity = ids?.[index] ?? name;
+      const key = `${fixture.isJunior ? "junior" : "open"}:${identity}`;
       const displayName = fixture.isJunior ? name.trim().split(/\s+/)[0] || name : name;
       const current = tally.get(key);
       tally.set(key, { name: displayName, goals: (current?.goals ?? 0) + 1 });

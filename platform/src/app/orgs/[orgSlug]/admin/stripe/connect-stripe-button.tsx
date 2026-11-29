@@ -1,17 +1,13 @@
 "use client";
-
+import { Text } from "@/components/language-provider";
+import { useActionState } from "react";
 import { startStripeOnboarding } from "./actions";
-
-export function ConnectStripeButton({ orgSlug }: { orgSlug: string }) {
-  const boundAction = startStripeOnboarding.bind(null, orgSlug);
-  return (
-    <form action={boundAction}>
-      <button
-        type="submit"
-        className="rounded bg-zinc-900 px-3 py-2 text-sm font-medium text-white"
-      >
-        Connect Stripe
-      </button>
-    </form>
-  );
+export function ConnectStripeButton({ orgSlug }: {
+    orgSlug: string;
+}) {
+    const [state, action, pending] = useActionState(startStripeOnboarding.bind(null, orgSlug), { error: null });
+    return <form action={action} className="stack">
+    <button type="submit" disabled={pending} className="button self-start">{pending ? <Text>{"Opening Stripe\u2026"}</Text> : <Text>{"Connect or continue with Stripe"}</Text>}</button>
+    {state.error && <p role="alert" className="text-sm text-red-600">{<Text>{state.error}</Text>}</p>}
+  </form>;
 }

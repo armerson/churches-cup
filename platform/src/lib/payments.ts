@@ -1,4 +1,5 @@
 import "server-only";
+import { isStripeRecipientReady } from "./stripe-readiness";
 import { readRegion } from "./regions";
 import { createClient } from "./supabase/server";
 import { getStripe } from "./stripe";
@@ -43,6 +44,11 @@ export async function createCheckoutForRegistration(
       error: "This organisation hasn't finished setting up payments yet.",
     };
   }
+
+  try {
+    const account = await getStripe().accounts.retrieve(org.stripe_account_id);
+    if (!isStripeRecipientReady(account)) return { checkoutUrl: null, error: "This office must finish payment verification before accepting entry fees." };
+  } catch { return { checkoutUrl: null, error: "Could not verify the organiser’s payment account. Please try again later." }; }
 
   // Goes through a function, not a direct update — see
   // 20261127250000_tighten_registration_updates.sql. Its 30-minute window
