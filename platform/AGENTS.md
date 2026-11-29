@@ -247,13 +247,13 @@ genuinely new:
   assume a single round-robin leg by comparing `played` directly to
   `rows.length - 1`. For a two-leg league this would have falsely
   reported the league "complete" (and auto-generated the end-of-season
-  playoff bracket) the moment leg 1 alone finished. Rewritten to compare
-  each team's confirmed `played` count against how many group fixtures
-  were actually *generated* for that team — legs-agnostic, and verified
-  with a standalone script against the real `brackets-manager` library
-  confirming it returns `false` after only leg 1 is confirmed and `true`
-  only once both legs are, while leaving the existing single-leg
-  Churches Cup behaviour unchanged.
+  playoff bracket) the moment leg 1 alone finished. Completion now checks
+  every generated participant, round-robin pairing and confirmed result,
+  supporting one-leg groups and two-leg home-and-away leagues. It also
+  avoids treating a four-team group as complete after its first scored
+  match, when only two teams have appeared in the computed standings.
+  `npm test` covers partial groups, unresolved/disputed results, complete
+  single-leg groups, and actual two-leg brackets-manager output.
 - **Weekly scheduling**: `scheduleLeagueFixtures` in `lib/scheduling.ts`
   spreads a round-robin competition's rounds one per calendar matchday
   (not packed into one day like `scheduleGroupFixtures`), packing each

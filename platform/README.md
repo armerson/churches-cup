@@ -99,3 +99,9 @@ the existing server-side generation, progression and cleanup paths use it.
 Apply `supabase/migrations/20261129075449_public_tournament_browsing.sql` to enable signed-out discovery and match-centre reads. This grants SELECT on the named public columns only, with RLS still enabled. Anonymous visitors see public tournaments in registration-open, in-progress or completed status, confirmed entrant team names and confirmed scores. Existing suppression rules hide protected fixtures/results. Private events, drafts, archived events, contacts, rosters, payments, user identifiers and internal dispute notes are not exposed. Signed-in manager and organiser access is unchanged.
 
 A tournament must be published from its organiser workspace before it appears in public discovery. The permission migration does not publish or alter tournament records. Verified against a fresh local database with explicit anonymous and authenticated roles, including successful public joins/counts, rejected private-column reads and writes, and retained organiser/manager access.
+
+## Tournament rehearsal and regression checks
+
+Run `npm test` for the group-completion and fixture-read regression checks. Knockout calculations read only the data they use, so their backend role does not need access to display-only pitch labels. Group completion counts all generated entrants and round-robin pairs, including unplayed matches, before allowing qualification.
+
+A disposable local Postgres rehearsal exercised 32 real free registrations and squads, 48 group score submissions/confirmations through the server actions, automatic Cup/Plate generation after the last group result, Shield generation after the Cup first round, and all 85 fixtures through three penalty-decided finals. Public/private role checks were verified separately; no live tournament results were changed by the rehearsal.
