@@ -335,7 +335,7 @@ next starts:
    could see a "post" button.
 2. **Community tab, read-only (done)** — see below.
 3. **Posting + reactions + comments (done)** — see below.
-4. Team profiles — badges, bio, tournament history, follow (not started).
+4. **Team profiles — badges, bio, tournament history, follow (done)** — see below.
 5. Polls UI, then testimonies/ministry as their own moderated flow
    (not started; schema already supports both).
 6. Deliberately NOT building yet: adult player recruitment, friendly-
@@ -519,6 +519,52 @@ convergence question above; and none of this has been exercised
 against a real browser session yet — only the local RLS harness,
 `npm test`, typecheck, build, and curl-level render checks against the
 real Supabase project.
+
+## What step 4 actually built — team profiles
+
+A permanent, public page per team (`/teams/[teamId]`) — bio, crest,
+founded year, home venue, a follow relationship, and "tournament
+history"/"achievements" **entirely derived from existing data**, no
+new table needed for that part: `getTeamHistory()` in
+`lib/team-profile.ts` walks a team's confirmed registrations, pulls
+that tournament's fixtures (`getFixtures()`, already built), and for
+each one finds the deepest knockout round reached and whether the
+`round === "Final"` fixture was actually won (mirrors `MatchCard`'s own
+tie/penalty winner logic, kept as a separate server-side copy since
+that one's a client component). A league's own end-of-season table
+isn't summarised yet — only the knockout stage is examined.
+
+- `20261129230000_team_profiles.sql` — `team_profiles` (publicly
+  readable, same as `teams` itself; writable only by
+  `manages_team()`), `team_follows` (deliberately **not** publicly
+  readable row-by-row — a follow is a private signal about what a user
+  is interested in, same reasoning as `blocks`' own comment — but a
+  public follower *count* is still useful, so `get_follower_count()`
+  provides that via SECURITY DEFINER aggregation, the same
+  "aggregate function, never a raw row read" pattern `get_poll_tally()`
+  established). **Caught a real bug while verifying this one**: the
+  first draft granted `team_profiles` SELECT to `authenticated` only,
+  which left `anon` genuinely unable to read a "publicly readable" team
+  profile — exactly the kind of RLS-policy-vs-GRANT blind spot
+  AGENTS.md already warns about, caught here by actually running the
+  query as `anon` rather than trusting the policy text. Fixed by adding
+  `grant select on public.team_profiles to anon` alongside it, then
+  re-verified from a clean database.
+- `lib/team-profile.ts` — `getTeamProfile()` (profile fields +
+  follower count + `isFollowing`/`canEdit` for the current viewer) and
+  `getTeamHistory()` (above).
+- `app/teams/[teamId]/actions.ts` — `updateTeamProfileAction` (a plain
+  RLS-gated upsert — `manages_team()` is the real gate, no SECURITY
+  DEFINER function needed since there's no business rule beyond "is
+  this your team"), `followTeamAction`/`unfollowTeamAction`.
+- `/teams` now links each of the signed-in user's own teams to its
+  public profile page.
+- **Not built this slice**: a team's `authorTeamName` on a community
+  post isn't yet a link to its profile (the post type doesn't carry
+  `authorTeamId` through to the client) — small, deliberately left for
+  whenever that cross-link is actually wanted. League/round-robin
+  finishing position isn't summarised in "achievements" yet, only
+  knockout results.
 
 # Security model — read this before touching auth or payments
 

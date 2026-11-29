@@ -1,0 +1,59 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+export type FormState = { error: string | null };
+
+// team_profiles' own RLS ("team managers edit their own team's
+// profile") is the real gate — this upsert works for a manager and is
+// silently rejected for anyone else, same as every other RLS-gated
+// write in this app.
+export async function updateTeamProfileAction(
+  teamId: string,
+  _prevState: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const bio = String(formData.get("bio") ?? "").trim() || null;
+  const crestUrl = String(formData.get("crestUrl") ?? "").trim() || null;
+  const homeVenue = String(formData.get("homeVenue") ?? "").trim() || null;
+  const foundedYearRaw = String(formData.get("foundedYear") ?? "").trim();
+  const foundedYear = foundedYearRaw ? Number.parseInt(foundedYearRaw, 10) : null;
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("team_profiles").upsert({
+    team_id: teamId,
+    bio,
+    crest_url: crestUrl,
+    home_venue: homeVenue,
+    founded_year: foundedYear,
+    updated_at: new Date().toISOString(),
+  });
+  if (error) {
+    return { error: error.message };
+  }
+
+  redirect(`/teams/${teamId}`);
+}
+
+export async function followTeamAction(teamId: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/sign-in");
+
+  await supabase.from("team_follows").upsert({ team_id: teamId, user_id: user.id });
+  redirect(`/teams/${teamId}`);
+}
+
+export async function unfollowTeamAction(teamId: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/sign-in");
+
+  await supabase.from("team_follows").delete().eq("team_id", teamId).eq("user_id", user.id);
+  redirect(`/teams/${teamId}`);
+}

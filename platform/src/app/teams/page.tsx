@@ -66,7 +66,9 @@ async function Teams() {
           <div className="team-row">
             <TeamCrest name={t.name} />
             <div>
-              <h3>{t.name}</h3>
+              <Link href={`/teams/${t.id}`}>
+                <h3>{t.name}</h3>
+              </Link>
               <p>Team manager</p>
             </div>
             <Link href="/tournaments" className="button secondary">
