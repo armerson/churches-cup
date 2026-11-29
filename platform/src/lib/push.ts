@@ -82,6 +82,38 @@ export async function getTournamentAudienceUserIds(tournamentId: string): Promis
   ];
 }
 
+// Every user with a stake in an ORG as a whole (every one of that org's
+// tournaments' registered teams' owner/managers), for a community
+// announcement/tournament-update post — those aren't scoped to one
+// tournament the way getTournamentAudienceUserIds above is, so this
+// widens the same "registered team's owner + managers" shape across
+// every tournament the org runs instead of just one.
+export async function getOrgAudienceUserIds(orgId: string): Promise<string[]> {
+  const admin = createAdminClient();
+  const { data: tournaments } = await admin.from("tournaments").select("id").eq("org_id", orgId);
+  const tournamentIds = (tournaments ?? []).map((t) => t.id as string);
+  if (tournamentIds.length === 0) return [];
+
+  const { data: registrations } = await admin
+    .from("registrations")
+    .select("team_id")
+    .in("tournament_id", tournamentIds);
+  const teamIds = [...new Set((registrations ?? []).map((r) => r.team_id as string))];
+  if (teamIds.length === 0) return [];
+
+  const [owners, managers] = await Promise.all([
+    admin.from("teams").select("created_by").in("id", teamIds),
+    admin.from("team_managers").select("user_id").in("team_id", teamIds),
+  ]);
+
+  return [
+    ...new Set([
+      ...(owners.data ?? []).map((t) => t.created_by as string).filter(Boolean),
+      ...(managers.data ?? []).map((m) => m.user_id as string),
+    ]),
+  ];
+}
+
 export type PushPayload = { title: string; body: string; url?: string };
 
 // Best-effort fan-out to every subscription belonging to the given

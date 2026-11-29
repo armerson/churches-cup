@@ -141,6 +141,13 @@ function Shell({
                 <Icon name="ball" />
                 Match centre
               </Link>
+              <Link
+                href={`/orgs/${org}/admin/community`}
+                aria-current={path.endsWith("/admin/community") ? "page" : undefined}
+              >
+                <Icon name="shield" />
+                Community moderation
+              </Link>
               <Link href="/account">
                 <Icon name="settings" />
                 Your account

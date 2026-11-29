@@ -5,8 +5,17 @@ import { getCurrentMemberships } from "./auth";
 export type CommunityComment = {
   id: string;
   authorUserId: string;
+  authorName: string;
   body: string;
   createdAt: string;
+};
+
+export type PollOptionTally = { optionId: string; label: string; votes: number };
+export type CommunityPoll = {
+  pollId: string;
+  question: string;
+  options: PollOptionTally[];
+  myOptionId: string | null;
 };
 
 export type CommunityPost = {
@@ -16,6 +25,7 @@ export type CommunityPost = {
   tournamentId: string | null;
   tournamentName: string | null;
   authorUserId: string | null;
+  authorName: string | null;
   authorTeamName: string | null;
   postType: string;
   title: string | null;
@@ -26,6 +36,7 @@ export type CommunityPost = {
   reactionCounts: Record<string, number>;
   myReaction: string | null;
   comments: CommunityComment[];
+  poll: CommunityPoll | null;
   // Whether the CURRENT viewer administers THIS post's own org — drives
   // whether moderation controls (approve/remove) render for this post,
   // computed from getCurrentMemberships() rather than a server round
@@ -78,6 +89,57 @@ export async function getCommunityFeed(): Promise<CommunityPost[]> {
   ]);
   const user = userData.user;
 
+  // Resolve display names for every post/comment author in one extra
+  // query, rather than per-post — `profiles` is publicly readable
+  // (name only, never anything sensitive), so this works for any
+  // viewer including signed-out ones reading someone else's feed.
+  const authorIds = [
+    ...new Set([
+      ...posts.map((p) => p.author_user_id).filter((id): id is string => id != null),
+      ...(comments ?? []).map((c) => c.author_user_id),
+    ]),
+  ];
+  const { data: profiles } =
+    authorIds.length > 0
+      ? await supabase.from("profiles").select("id, full_name").in("id", authorIds)
+      : { data: [] as { id: string; full_name: string | null }[] };
+  const nameById = new Map((profiles ?? []).map((p) => [p.id, p.full_name || "A participant"]));
+
+  // Blocking is a preference, not a security boundary (see the
+  // blocks table's own comment) — filtered out here in the app layer,
+  // not by RLS.
+  const myBlocks = user ? await getMyBlockedUserIds() : new Set<string>();
+
+  // Polls: one extra query for the poll rows themselves plus the
+  // viewer's own vote (poll_votes' RLS only ever lets a plain
+  // participant see their OWN vote row — see step 1 — so this stays
+  // correct for everyone), then one get_poll_tally() RPC call per poll
+  // for aggregated counts. Tally is server-side aggregation, never a
+  // raw poll_votes read, so no viewer ever sees who voted for what.
+  const pollPostIds = posts.filter((p) => p.post_type === "poll").map((p) => p.id);
+  const pollByPostId = new Map<string, CommunityPoll>();
+  if (pollPostIds.length > 0) {
+    const { data: polls } = await supabase.from("polls").select("id, post_id, question").in("post_id", pollPostIds);
+    const pollIds = (polls ?? []).map((p) => p.id);
+    const { data: myVotes } = user
+      ? await supabase.from("poll_votes").select("poll_id, option_id").in("poll_id", pollIds)
+      : { data: [] as { poll_id: string; option_id: string }[] };
+    const myVoteByPoll = new Map((myVotes ?? []).map((v) => [v.poll_id, v.option_id]));
+
+    const tallies = await Promise.all(
+      (polls ?? []).map((p) => supabase.rpc("get_poll_tally", { p_poll_id: p.id })),
+    );
+    (polls ?? []).forEach((p, i) => {
+      const options = (tallies[i].data ?? []) as { option_id: string; label: string; votes: number }[];
+      pollByPostId.set(p.post_id, {
+        pollId: p.id,
+        question: p.question,
+        options: options.map((o) => ({ optionId: o.option_id, label: o.label, votes: o.votes })),
+        myOptionId: myVoteByPoll.get(p.id) ?? null,
+      });
+    });
+  }
+
   const reactionCountsByPost = new Map<string, Record<string, number>>();
   const myReactionByPost = new Map<string, string>();
   for (const r of reactions ?? []) {
@@ -89,35 +151,46 @@ export async function getCommunityFeed(): Promise<CommunityPost[]> {
 
   const commentsByPost = new Map<string, CommunityComment[]>();
   for (const c of comments ?? []) {
+    if (myBlocks.has(c.author_user_id)) continue;
     const list = commentsByPost.get(c.post_id) ?? [];
-    list.push({ id: c.id, authorUserId: c.author_user_id, body: c.body, createdAt: c.created_at });
+    list.push({
+      id: c.id,
+      authorUserId: c.author_user_id,
+      authorName: nameById.get(c.author_user_id) ?? "A participant",
+      body: c.body,
+      createdAt: c.created_at,
+    });
     commentsByPost.set(c.post_id, list);
   }
 
-  return posts.map((row) => {
-    const org = Array.isArray(row.organisations) ? row.organisations[0] : row.organisations;
-    const tournament = Array.isArray(row.tournaments) ? row.tournaments[0] : row.tournaments;
-    const team = Array.isArray(row.teams) ? row.teams[0] : row.teams;
-    return {
-      id: row.id,
-      orgId: row.org_id,
-      orgName: org?.name ?? "",
-      tournamentId: row.tournament_id,
-      tournamentName: tournament?.name ?? null,
-      authorUserId: row.author_user_id,
-      authorTeamName: team?.name ?? null,
-      postType: row.post_type,
-      title: row.title,
-      body: row.body,
-      imageUrl: row.image_url,
-      status: row.status,
-      createdAt: row.created_at,
-      reactionCounts: reactionCountsByPost.get(row.id) ?? {},
-      myReaction: myReactionByPost.get(row.id) ?? null,
-      comments: commentsByPost.get(row.id) ?? [],
-      isModerator: moderatorOrgIds.has(row.org_id),
-    };
-  });
+  return posts
+    .filter((row) => !row.author_user_id || !myBlocks.has(row.author_user_id))
+    .map((row) => {
+      const org = Array.isArray(row.organisations) ? row.organisations[0] : row.organisations;
+      const tournament = Array.isArray(row.tournaments) ? row.tournaments[0] : row.tournaments;
+      const team = Array.isArray(row.teams) ? row.teams[0] : row.teams;
+      return {
+        id: row.id,
+        orgId: row.org_id,
+        orgName: org?.name ?? "",
+        tournamentId: row.tournament_id,
+        tournamentName: tournament?.name ?? null,
+        authorUserId: row.author_user_id,
+        authorName: row.author_user_id ? (nameById.get(row.author_user_id) ?? "A participant") : null,
+        authorTeamName: team?.name ?? null,
+        postType: row.post_type,
+        title: row.title,
+        body: row.body,
+        imageUrl: row.image_url,
+        status: row.status,
+        createdAt: row.created_at,
+        reactionCounts: reactionCountsByPost.get(row.id) ?? {},
+        myReaction: myReactionByPost.get(row.id) ?? null,
+        comments: commentsByPost.get(row.id) ?? [],
+        poll: pollByPostId.get(row.id) ?? null,
+        isModerator: moderatorOrgIds.has(row.org_id),
+      };
+    });
 }
 
 export type PostableOrg = { orgId: string; orgName: string; isModerator: boolean };
@@ -201,4 +274,91 @@ export async function getMyPostableTeams(): Promise<PostableTeam[]> {
     if (t) byId.set(t.id, { teamId: t.id, teamName: t.name });
   }
   return [...byId.values()];
+}
+
+export type OrgReport = {
+  id: string;
+  targetType: string;
+  targetId: string;
+  reason: string | null;
+  createdAt: string;
+  reporterUserId: string;
+  // A short preview of the reported content, resolved separately below
+  // since target_id has no FK (it points at either posts or comments —
+  // see the migration's own comment on why) — null if the content was
+  // since deleted outright.
+  preview: string | null;
+};
+
+// The organiser-facing moderation queue: open reports, each with a
+// short preview of what's actually being reported. isOrgAdmin() (the
+// caller) is a UI convenience as always — the real gate is
+// "org moderators view their org's reports"' RLS policy, which this
+// plain select relies on exactly like every other RLS-respecting read.
+export async function getOrgReports(orgId: string): Promise<OrgReport[]> {
+  const supabase = await createClient();
+  const { data: reports } = await supabase
+    .from("reports")
+    .select("id, target_type, target_id, reason, created_at, reporter_user_id")
+    .eq("org_id", orgId)
+    .eq("status", "open")
+    .order("created_at", { ascending: false });
+  if (!reports || reports.length === 0) return [];
+
+  const postIds = reports.filter((r) => r.target_type === "post").map((r) => r.target_id);
+  const commentIds = reports.filter((r) => r.target_type === "comment").map((r) => r.target_id);
+  const [{ data: posts }, { data: comments }] = await Promise.all([
+    postIds.length > 0
+      ? supabase.from("posts").select("id, title, body").in("id", postIds)
+      : Promise.resolve({ data: [] as { id: string; title: string | null; body: string | null }[] }),
+    commentIds.length > 0
+      ? supabase.from("comments").select("id, body").in("id", commentIds)
+      : Promise.resolve({ data: [] as { id: string; body: string }[] }),
+  ]);
+  const postPreview = new Map((posts ?? []).map((p) => [p.id, p.title || p.body || ""]));
+  const commentPreview = new Map((comments ?? []).map((c) => [c.id, c.body]));
+
+  return reports.map((r) => ({
+    id: r.id,
+    targetType: r.target_type,
+    targetId: r.target_id,
+    reason: r.reason,
+    createdAt: r.created_at,
+    reporterUserId: r.reporter_user_id,
+    preview: r.target_type === "post" ? (postPreview.get(r.target_id) ?? null) : (commentPreview.get(r.target_id) ?? null),
+  }));
+}
+
+// Testimonies/ministry stories awaiting approval for this org — the
+// other half of the moderation queue (create_post() always lands these
+// in pending_review, see step 1; nothing before this surfaced them
+// anywhere other than the main feed itself).
+export async function getOrgPendingPosts(orgId: string): Promise<CommunityPost[]> {
+  const feed = await getCommunityFeed();
+  return feed.filter((p) => p.orgId === orgId && p.status === "pending_review");
+}
+
+// A preference, not a security boundary — see the blocks table's own
+// comment in 20261129210000_community_foundation.sql. Used by
+// getCommunityFeed() to filter a blocked user's posts/comments out of
+// the CURRENT viewer's own feed; blocks RLS already restricts this to
+// the caller's own blocker_user_id rows, so no org/participant check
+// is needed here.
+async function getMyBlockedUserIds(): Promise<Set<string>> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("blocks").select("blocked_user_id");
+  return new Set((data ?? []).map((b) => b.blocked_user_id as string));
+}
+
+export type BlockedUser = { userId: string; name: string };
+
+export async function getMyBlocks(): Promise<BlockedUser[]> {
+  const supabase = await createClient();
+  const { data: blocks } = await supabase.from("blocks").select("blocked_user_id");
+  const userIds = (blocks ?? []).map((b) => b.blocked_user_id as string);
+  if (userIds.length === 0) return [];
+
+  const { data: profiles } = await supabase.from("profiles").select("id, full_name").in("id", userIds);
+  const nameById = new Map((profiles ?? []).map((p) => [p.id, p.full_name || "A participant"]));
+  return userIds.map((userId) => ({ userId, name: nameById.get(userId) ?? "A participant" }));
 }

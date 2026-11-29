@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getOrgAudienceUserIds, sendPushToUsers } from "@/lib/push";
 
 export type FormState = { error: string | null };
 
@@ -52,6 +53,22 @@ export async function createPostAction(_prevState: FormState, formData: FormData
   });
   if (error) {
     return { error: error.message };
+  }
+
+  // Best-effort push to the whole org, as the trusted consequence of
+  // create_post() having already confirmed this is published (it never
+  // is for testimony/ministry — see the function — so this never fires
+  // for a post nobody can see yet). Mirrors postNotice()'s existing
+  // push trigger for the tournament-scoped `notices` table; this is
+  // the community-post equivalent for announcement/tournament_update,
+  // which previously posted silently with no notification at all.
+  if (postType === "announcement" || postType === "tournament_update") {
+    const audience = await getOrgAudienceUserIds(orgId);
+    await sendPushToUsers(audience, {
+      title: postType === "announcement" ? "New announcement" : "Tournament update",
+      body: title || body || "Open the app to see what's new.",
+      url: "/community",
+    });
   }
 
   redirect("/community");
@@ -145,5 +162,46 @@ export async function fileReport(postId: string, _prevState: FormState, formData
     return { error: error.message };
   }
 
+  redirect("/community");
+}
+
+// A preference, not moderation — blocking someone just stops THEIR
+// content from showing in YOUR feed (getCommunityFeed() filters on
+// it); it never removes anything for anyone else. blocks' own RLS
+// ("users manage their own blocks") already restricts this to the
+// caller's own blocker_user_id rows.
+export async function blockUser(blockedUserId: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user || user.id === blockedUserId) redirect("/community");
+
+  await supabase.from("blocks").upsert({ blocker_user_id: user.id, blocked_user_id: blockedUserId });
+  redirect("/community");
+}
+
+export async function unblockUser(blockedUserId: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/account");
+
+  await supabase.from("blocks").delete().eq("blocker_user_id", user.id).eq("blocked_user_id", blockedUserId);
+  redirect("/account");
+}
+
+// One vote per user per poll — cast_poll_vote() itself upserts (see
+// step 1), so voting again just changes the existing vote rather than
+// erroring or duplicating.
+export async function castPollVoteAction(pollId: string, optionId: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/sign-in");
+
+  await supabase.rpc("cast_poll_vote", { p_poll_id: pollId, p_option_id: optionId });
   redirect("/community");
 }

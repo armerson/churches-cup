@@ -456,6 +456,61 @@ the database already enforces.
   yet either (`cast_poll_vote()`/`get_poll_tally()` exist, unused) —
   that's step 5. Team profiles (step 4) are next.
 
+## Gaps closed after a self-review
+
+After step 3 shipped, a deliberate "what's actually missing" pass found
+several real gaps, closed in this order (each independently verified):
+
+1. **Community announcements were silent.** Posting
+   `announcement`/`tournament_update` through `create_post()` never
+   notified anyone — the existing push pipeline only fired from the
+   older, tournament-scoped `notices` table (`postNotice()`). Fixed by
+   adding `getOrgAudienceUserIds(orgId)` to `lib/push.ts` (the same
+   "registered team's owner + managers" shape as
+   `getTournamentAudienceUserIds`, widened across every tournament the
+   org runs) and calling it from `createPostAction` for those two post
+   types. **Still true and not resolved**: `notices` and `posts` are
+   now two parallel "announcement" systems with no relationship to
+   each other — a real design debt, not something this push fix
+   papers over. Revisit whether they should converge.
+2. **A withdrawn/cancelled registration never stopped counting as
+   community participation.** `is_org_participant()` checked for ANY
+   registration row for a team you manage, any status — so someone who
+   withdrew a season ago could still post indefinitely.
+   `20261129220000_org_participant_excludes_withdrawn.sql` excludes
+   `withdrawn`/`cancelled` specifically (every other status —
+   `pending`/`reserved`/`confirmed`/`waitlisted` — still counts).
+   Verified locally: a confirmed registration grants participation, the
+   same registration withdrawn or cancelled revokes it, re-marking it
+   waitlisted restores it.
+3. **Reports went nowhere.** `resolve_report()` worked from step 1 but
+   had no UI. New `/orgs/[orgSlug]/admin/community` — open reports
+   (with a short preview of the reported post/comment, resolved
+   separately from the report row itself since `target_id` has no FK —
+   see the migration) and testimonies/ministry posts awaiting review,
+   each with their own resolve/approve/remove actions. Linked from the
+   organiser sidebar nav.
+4. **Polls had no voting UI.** `PollCard` in `post-controls.tsx` — vote
+   or (once voted) see live results, built on `get_poll_tally()`'s
+   aggregated counts, never a raw `poll_votes` read, so no viewer ever
+   sees who voted for what.
+5. **Blocking had no UI at all.** `blockUser`/`unblockUser` actions,
+   a "Block" control on posts and comments, and a "Blocked users"
+   section on `/account` to undo one. `getCommunityFeed()` now also
+   resolves display names (`profiles.full_name`, publicly readable —
+   comments previously showed no author at all) and filters out a
+   blocked user's posts/comments from the CURRENT viewer's own feed —
+   still a preference, not RLS, exactly as designed in step 1.
+
+**Still open, deliberately not fixed this pass** (lower priority, or
+genuinely need a product decision first): no reports-queue
+pagination; no post editing (delete-and-repost only); no image upload
+(pasted URL only); no moderation audit trail; the notices/posts
+convergence question above; and none of this has been exercised
+against a real browser session yet — only the local RLS harness,
+`npm test`, typecheck, build, and curl-level render checks against the
+real Supabase project.
+
 # Security model — read this before touching auth or payments
 
 **Row Level Security is the real authorization boundary. Anything in the

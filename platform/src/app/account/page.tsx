@@ -2,6 +2,8 @@ import Link from "next/link";
 import { isPlatformAdmin } from "@/lib/orgs";
 import { Suspense } from "react";
 import { getCurrentUser, getCurrentMemberships } from "@/lib/auth";
+import { getMyBlocks } from "@/lib/community";
+import { unblockUser } from "@/app/community/actions";
 import { signOut } from "@/app/(auth)/actions";
 import { PushNotificationsButton } from "@/app/push-notifications-button";
 import { PageHeading, Skeleton, EmptyState } from "@/components/ui";
@@ -39,9 +41,10 @@ async function Account() {
         </div>
       </EmptyState>
     );
-  const [memberships, platformAdmin] = await Promise.all([
+  const [memberships, platformAdmin, blocks] = await Promise.all([
     getCurrentMemberships(),
     isPlatformAdmin(),
+    getMyBlocks(),
   ]);
   const admins = memberships.filter((m) =>
     ["org_admin", "tournament_admin"].includes(m.role),
@@ -108,6 +111,27 @@ async function Account() {
           <Link href="/platform-admin/promotions" className="button self-start">
             Manage promotions
           </Link>
+        </section>
+      )}
+      {blocks.length > 0 && (
+        <section className="card stack">
+          <p className="eyebrow">Community</p>
+          <h2>Blocked users</h2>
+          <ul className="flex flex-col gap-1 text-sm">
+            {blocks.map((b) => {
+              const boundUnblock = unblockUser.bind(null, b.userId);
+              return (
+                <li key={b.userId} className="flex items-center justify-between gap-2">
+                  <span>{b.name}</span>
+                  <form action={boundUnblock}>
+                    <button type="submit" className="text-xs underline">
+                      Unblock
+                    </button>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
       <form action={signOut}>

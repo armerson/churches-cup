@@ -8,7 +8,7 @@ import {
 import { getCurrentUser } from "@/lib/auth";
 import { PageHeading, Skeleton, EmptyState } from "@/components/ui";
 import { NewPostForm } from "./new-post-form";
-import { ReactionBar, CommentSection, ModerationControls, ReportButton } from "./post-controls";
+import { ReactionBar, CommentSection, ModerationControls, ReportButton, BlockButton, PollCard } from "./post-controls";
 
 const POST_TYPE_LABEL: Record<string, string> = {
   announcement: "Announcement",
@@ -38,7 +38,7 @@ function PostCard({ post, myUserId }: { post: CommunityPost; myUserId: string | 
         <span className="eyebrow">{POST_TYPE_LABEL[post.postType] ?? post.postType}</span>
         <span>· {post.orgName}</span>
         {post.tournamentName && <span>· {post.tournamentName}</span>}
-        {post.authorTeamName && <span>· {post.authorTeamName}</span>}
+        <span>· {post.authorTeamName ?? post.authorName}</span>
         <span>· {postDate(post.createdAt)}</span>
         {post.status === "pending_review" && <span className="text-amber-600">· Pending review</span>}
         {post.status === "removed" && <span className="text-red-600">· Removed</span>}
@@ -49,6 +49,7 @@ function PostCard({ post, myUserId }: { post: CommunityPost; myUserId: string | 
         <img src={post.imageUrl} alt="" className="community-post-image" />
       )}
       {post.body && <p>{post.body}</p>}
+      {post.status === "published" && post.poll && <PollCard poll={post.poll} canVote={myUserId != null} />}
       {post.status === "published" && (
         <>
           <ReactionBar postId={post.id} counts={post.reactionCounts} myReaction={post.myReaction} />
@@ -56,7 +57,10 @@ function PostCard({ post, myUserId }: { post: CommunityPost; myUserId: string | 
         </>
       )}
       <div className="flex items-center justify-between">
-        {post.status !== "pending_review" && !isAuthor && myUserId && <ReportButton postId={post.id} />}
+        <div className="flex gap-2">
+          {post.status !== "pending_review" && !isAuthor && myUserId && <ReportButton postId={post.id} />}
+          {!isAuthor && myUserId && post.authorUserId && <BlockButton userId={post.authorUserId} />}
+        </div>
         {post.isModerator && <ModerationControls postId={post.id} status={post.status} />}
       </div>
     </li>
