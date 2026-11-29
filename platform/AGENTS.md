@@ -513,12 +513,58 @@ several real gaps, closed in this order (each independently verified):
 
 **Still open, deliberately not fixed this pass** (lower priority, or
 genuinely need a product decision first): no post editing
-(delete-and-repost only); no image upload (pasted URL only); the
-notices/posts convergence question above; and none of this has been
-exercised against a real browser session yet — only the local RLS
-harness, `npm test`, typecheck, build, and curl-level render checks
-against the real Supabase project. (Reports-queue pagination was
-closed later — see below.)
+(delete-and-repost only); the notices/posts convergence question
+above; and none of this has been exercised against a real browser
+session yet — only the local RLS harness, `npm test`, typecheck,
+build, and curl-level render checks against the real Supabase
+project. (Reports-queue pagination and real photo upload were closed
+later — see below.)
+
+## Real photo upload for community posts (closed the "pasted URL only" gap)
+
+`create_post()` has always accepted an `image_url`, stored as-is with
+no validation it's even an image — the only way to attach a photo was
+pasting a URL to somewhere you'd already hosted it yourself.
+`20261129280000_community_photo_storage.sql` adds a Supabase Storage
+bucket (`community-photos`, public, 5MB limit, image mime types only)
+and `NewPostForm` now uploads a selected file straight from the
+browser into the signed-in user's own folder, then fills the same
+`imageUrl` field `create_post()` already took — nothing server-side
+changed, a pasted external URL still works exactly as before, it's an
+alternative to uploading, not a replacement for it.
+
+- **Storage RLS, not application code, is what actually stops one
+  user filling another user's folder with junk**: `storage.objects`'
+  INSERT/DELETE policies require `(storage.foldername(name))[1] =
+  auth.uid()::text` — the object path's top-level folder must be the
+  uploader's own user id. A forged `image_url` pointing at someone
+  else's already-uploaded file would still work either way (same as a
+  forged external URL already could) — this policy is about who can
+  WRITE into the bucket, not about who can reference a URL in a post.
+- **A genuinely different kind of unverified, worth being honest
+  about**: every other migration in this repo has been proven against
+  the local Postgres 16 + auth-stub harness (see "How migrations get
+  verified"). That harness has no `storage` schema at all — Storage is
+  a separate API service in front of its own Postgres tables, not
+  something `pg_ctlcluster` or the auth stub reproduces. Rather than
+  skip verification, built a second stub this one time
+  (`storage.buckets`/`storage.objects` tables + a reproduction of
+  Supabase's own `storage.foldername()` function, copied from its
+  real definition, not approximated) specifically to run this exact
+  migration file unmodified and prove the RLS policies: Alice can
+  upload/delete only inside her own folder, Bob's forged insert into
+  Alice's folder and forged delete of her file are both rejected,
+  `anon` can still read, and a path with no folder prefix at all is
+  rejected (an empty `foldername()` array's `[1]` is `null`, which
+  never equals a real `auth.uid()`). What this does NOT verify: the
+  real Storage API's own upload signing, public-URL serving, or
+  request-size enforcement — that's genuinely only checkable against
+  a real Supabase project, the same already-documented gap Realtime
+  and Edge Functions have (see "Database" under Architecture).
+- Known limitation, not fixed this slice: uploaded files are never
+  deleted when their post is deleted — storage usage only grows. Not
+  worth solving until it's an actual problem, same reasoning as other
+  deferred cleanup work in this app.
 
 ## Reports-queue pagination (and a real bug it surfaced)
 
