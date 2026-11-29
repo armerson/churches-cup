@@ -3,6 +3,7 @@ import { readRegion, type TournamentRegion } from "./regions";
 import { readBranding, type TournamentBranding } from "./branding";
 import { readSchedule, type TournamentSchedule } from "./tournament-schedule";
 import { parseTournamentType, type TournamentType } from "./playing-sessions";
+import { ALLOCATION_MODES, type AllocationMode } from "./session-scheduler";
 import { createClient } from "./supabase/server";
 
 export type TournamentDetail = {
@@ -83,14 +84,17 @@ export type PlayingSession = {
   weekday: number | null;
   startTime: string;
   endTime: string;
+  venue: string | null;
 };
 
-// Multi-day sessions in date order, weekly ones Monday→Sunday.
+// Multi-day sessions in date order, weekly ones Monday→Sunday. Public-safe
+// (anon can read playing_sessions); pitch restrictions are organiser-only
+// and come from getSessionPitchIds below.
 export async function getPlayingSessions(tournamentId: string): Promise<PlayingSession[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("playing_sessions")
-    .select("id, session_date, weekday, start_time, end_time")
+    .select("id, session_date, weekday, start_time, end_time, venue")
     .eq("tournament_id", tournamentId)
     .order("session_date", { ascending: true, nullsFirst: false })
     .order("weekday", { ascending: true, nullsFirst: false });
@@ -100,7 +104,45 @@ export async function getPlayingSessions(tournamentId: string): Promise<PlayingS
     weekday: s.weekday,
     startTime: String(s.start_time).slice(0, 5),
     endTime: String(s.end_time).slice(0, 5),
+    venue: s.venue,
   }));
+}
+
+// session id -> the pitches it's restricted to. A session missing from
+// the map has no restriction (every pitch in the tournament).
+export async function getSessionPitchIds(sessionIds: string[]): Promise<Record<string, string[]>> {
+  if (sessionIds.length === 0) return {};
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("playing_session_pitches")
+    .select("session_id, pitch_id")
+    .in("session_id", sessionIds);
+  const map: Record<string, string[]> = {};
+  for (const row of data ?? []) (map[row.session_id] ??= []).push(row.pitch_id);
+  return map;
+}
+
+export type CompetitionSessionConfig = {
+  sessionIds: string[]; // empty = any session
+  groupSessions: Record<string, string>; // fixed group nights
+};
+
+export async function getCompetitionSessionConfig(
+  competitionIds: string[],
+): Promise<Record<string, CompetitionSessionConfig>> {
+  const config: Record<string, CompetitionSessionConfig> = {};
+  for (const id of competitionIds) config[id] = { sessionIds: [], groupSessions: {} };
+  if (competitionIds.length === 0) return config;
+  const supabase = await createClient();
+  const [sessions, groups] = await Promise.all([
+    supabase.from("competition_sessions").select("competition_id, session_id").in("competition_id", competitionIds),
+    supabase.from("competition_group_sessions").select("competition_id, group_label, session_id").in("competition_id", competitionIds),
+  ]);
+  for (const row of sessions.data ?? []) config[row.competition_id]?.sessionIds.push(row.session_id);
+  for (const row of groups.data ?? []) {
+    if (config[row.competition_id]) config[row.competition_id].groupSessions[row.group_label] = row.session_id;
+  }
+  return config;
 }
 
 export async function getRegistrationCount(
@@ -224,6 +266,9 @@ export type Competition = {
   // 20261129290000_junior_safeguarding.sql. An explicit admin-set flag,
   // not derived from ageCategory's free text.
   isJunior: boolean;
+  // How the stage's fixtures are spread over its playing sessions — see
+  // 20261130100000_session_allocation.sql / lib/session-scheduler.ts.
+  sessionAllocation: AllocationMode;
 };
 export type Pitch = { id: string; name: string; colour: string | null };
 
@@ -254,7 +299,7 @@ export async function getTournamentAdminView(
     supabase
       .from("competitions")
       .select(
-        "id, name, format, advance_from_position_start, advance_from_position_end, feeder_competition_id, age_category, suppress_public_results, is_junior",
+        "id, name, format, advance_from_position_start, advance_from_position_end, feeder_competition_id, age_category, suppress_public_results, is_junior, session_allocation",
       )
       .eq("tournament_id", tournament.id),
     supabase
@@ -275,6 +320,7 @@ export async function getTournamentAdminView(
       ageCategory: c.age_category,
       suppressPublicResults: c.suppress_public_results,
       isJunior: c.is_junior,
+      sessionAllocation: (ALLOCATION_MODES as string[]).includes(c.session_allocation) ? (c.session_allocation as AllocationMode) : "flexible",
     })),
     pitches: pitches.data ?? [],
   };

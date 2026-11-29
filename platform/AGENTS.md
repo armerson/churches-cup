@@ -1251,15 +1251,66 @@ to load.
   uuid; real `auth.uid()` returns null. Run anon checks in a fresh
   session.)
 
+## Slice 2 — stage sessions, allocation and one scheduling engine
+
+`20261130100000_session_allocation.sql` adds `playing_sessions.venue`,
+`playing_session_pitches` (no rows = all pitches), `competition_sessions`
+(no rows = any session), `competitions.session_allocation`
+(`flexible` | `fixed` | `rotating` | `manual`, default `flexible`) and
+`competition_group_sessions` (fixed group nights). Read by org members,
+written by tournament admins; every policy's WITH CHECK also requires
+the session, pitch and competition to belong to the **same**
+tournament — verified that an admin of two tournaments still can't
+cross-link them.
+
+`lib/session-scheduler.ts` is the single engine (pure, tested in
+`tests/session-scheduler.test.mjs`):
+
+- `expandSessions()` turns sessions into dated windows — weekly
+  sessions on every matching weekday of the season, dated sessions on
+  their own date — in the tournament's time zone, skipping
+  clock-change gaps and any `excludedDates` (the parameter exists for
+  slice 4; nothing passes it yet).
+- `scheduleAcrossSessions()` places fixtures earliest-first on each
+  window's slot grid (window start + n × (match + turnaround)):
+  pitch turnaround, team recovery, optional max games per team per
+  window, round order (a group's round N kicks off no earlier than its
+  round N−1; a knockout round waits for the whole previous round to
+  finish plus recovery), the stage's allowed sessions, fixed group
+  nights, and rotation (`(group index + round − 1) mod n` over the
+  stage's sessions sorted by id). What can't fit is returned with a
+  reason instead of throwing; anything depending on an unfitted earlier
+  round is held back rather than played out of order.
+- Known simplification: the slot grid is anchored to the window start,
+  so a knockout round that becomes free at 21:20 waits for the 22:00
+  slot rather than starting at 21:20.
+
+Admin page (multi-day/weekly only for now): each session gets a
+"Venue & pitches" editor; a new "Schedule from playing sessions"
+section per competition sets its sessions/mode/group nights and runs
+`scheduleFromSessions` — **preview** returns the proposed calendar and
+the unfittable games; **publish** recomputes from the database (never
+trusts a client-sent preview) and saves via `applySchedule`. Games with
+a recorded score never move; already-timed games only move with
+"reschedule" ticked; everything else scheduled in the tournament is
+worked around. A stage fed by groups (`advance_from_position_*`) or a
+feeder knockout starts after the feeding matches end plus recovery,
+and refuses until those are scheduled. Nothing is ever placed in the
+past. A 1-day tournament with no session rows is treated as one window
+(its date + Date & timings start/end) inside the same action, but its
+admin page still shows the existing bulk schedulers, unchanged.
+
+**Not verified in a signed-in browser yet** — the engine and RLS are
+tested; the preview/publish round trip needs a test organiser account.
+
 **Not done yet — later slices of this same model, not separate
-engines**: the existing bulk schedulers (`scheduleGroupFixtures`,
-`scheduleLeagueFixtures`, `scheduleKnockoutFixtures`) don't read
-`playing_sessions` yet; no per-session pitches/venues; no stage→session
-assignment (group nights, knockout evenings, finals night); no
-fixed/rotating/flexible/manual allocation; no feasibility calculator or
-preview-before-publish; no team availability, min/max matches per
-evening, recovery periods, excluded dates, postponements or catch-up
-sessions. The "Date & timings" form still shows for every type and can
+engines**: a finals-night rule *within* one knockout competition (today the
+final shares its competition's sessions — put it on its own night by
+limiting that competition to the finals session, or a separate
+competition); team availability; a minimum games per evening;
+excluded dates UI; postponements and catch-up sessions; moving 1-day
+tournaments onto this engine in the UI and retiring the old bulk
+schedulers. The "Date & timings" form still shows for every type and can
 change a multi-day tournament's start/end independently of its playing
 days until slice 2 reconciles the two.
 

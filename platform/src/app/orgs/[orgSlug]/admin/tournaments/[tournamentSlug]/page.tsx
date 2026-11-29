@@ -25,6 +25,7 @@ import { ScheduleGroupsForm } from "./schedule-groups-form";
 import { ScheduleLeagueForm } from "./schedule-league-form";
 import { ScheduleKnockoutsForm } from "./schedule-knockouts-form";
 import { PlayingSessionsSection } from "./playing-sessions-section";
+import { SessionSchedulerSection } from "./session-scheduler-section";
 import { TOURNAMENT_TYPE_LABEL } from "@/lib/playing-sessions";
 type Props = {
     params: Promise<{
@@ -142,12 +143,22 @@ async function AdminContent({ params }: Props) {
       </Localized>
       <div className="admin-workspace">
         {tournament.tournamentType !== "single_day" && (
-          <PlayingSessionsSection
-            tournamentId={tournament.id}
-            tournamentType={tournament.tournamentType}
-            orgSlug={orgSlug}
-            tournamentSlug={tournamentSlug}
-          />
+          <>
+            <PlayingSessionsSection
+              tournamentId={tournament.id}
+              tournamentType={tournament.tournamentType}
+              orgSlug={orgSlug}
+              tournamentSlug={tournamentSlug}
+              pitches={tournament.pitches}
+            />
+            <SessionSchedulerSection
+              tournament={tournament}
+              competitions={tournament.competitions}
+              fixtures={fixtures}
+              orgSlug={orgSlug}
+              tournamentSlug={tournamentSlug}
+            />
+          </>
         )}
         <section id="date-timings" className="admin-section wide">
           <h2><Text>{"Date & timings"}</Text></h2>

@@ -2,7 +2,16 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getOrgIdBySlug, getTournamentBySlug, listPitches } from "@/lib/tournaments";
+import {
+  getCompetitionSessionConfig,
+  getOrgIdBySlug,
+  getPlayingSessions,
+  getSessionPitchIds,
+  getTournamentAdminView,
+  getTournamentBySlug,
+  listPitches,
+} from "@/lib/tournaments";
+import { ALLOCATION_MODES, expandSessions, scheduleAcrossSessions, type SessionDefinition } from "@/lib/session-scheduler";
 import {
   splitIntoGroups,
   generateRoundRobinFixtures,
@@ -477,6 +486,198 @@ async function syncMultiDayRange(tournamentId: string) {
     .from("tournaments")
     .update({ starts_at: dates[0], ends_at: dates[dates.length - 1] })
     .eq("id", tournamentId);
+}
+
+// A session's venue label and which pitches it has. No pitches ticked
+// means "all the tournament's pitches" (no playing_session_pitches rows).
+export async function updatePlayingSessionDetails(
+  sessionId: string,
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  formData: FormData,
+) {
+  if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug))) {
+    redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+  }
+  const venue = String(formData.get("venue") ?? "").trim() || null;
+  const pitchIds = [...new Set(formData.getAll("pitchId").map(String).filter(Boolean))];
+  const supabase = await createClient();
+  await supabase.from("playing_sessions").update({ venue }).eq("id", sessionId).eq("tournament_id", tournamentId);
+  await supabase.from("playing_session_pitches").delete().eq("session_id", sessionId);
+  if (pitchIds.length > 0) {
+    // RLS's WITH CHECK rejects a pitch from another tournament.
+    await supabase.from("playing_session_pitches").insert(pitchIds.map((pitch_id) => ({ session_id: sessionId, pitch_id })));
+  }
+  redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}#playing-sessions`);
+}
+
+// Which sessions a stage may use and how its fixtures are spread over
+// them. Group nights ("groupSession:<label>") only matter in fixed mode.
+export async function saveCompetitionScheduling(
+  competitionId: string,
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  formData: FormData,
+) {
+  if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug))) {
+    redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+  }
+  const mode = String(formData.get("allocation") ?? "flexible");
+  if (!(ALLOCATION_MODES as string[]).includes(mode)) {
+    redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}#session-scheduling`);
+  }
+  const sessionIds = [...new Set(formData.getAll("sessionId").map(String).filter(Boolean))];
+  const groupRows: { competition_id: string; group_label: string; session_id: string }[] = [];
+  for (const [key, value] of formData.entries()) {
+    if (key.startsWith("groupSession:") && value) {
+      groupRows.push({ competition_id: competitionId, group_label: key.slice("groupSession:".length), session_id: String(value) });
+    }
+  }
+  const supabase = await createClient();
+  await supabase.from("competitions").update({ session_allocation: mode }).eq("id", competitionId).eq("tournament_id", tournamentId);
+  await supabase.from("competition_sessions").delete().eq("competition_id", competitionId);
+  if (sessionIds.length > 0) {
+    await supabase.from("competition_sessions").insert(sessionIds.map((session_id) => ({ competition_id: competitionId, session_id })));
+  }
+  await supabase.from("competition_group_sessions").delete().eq("competition_id", competitionId);
+  if (groupRows.length > 0) await supabase.from("competition_group_sessions").insert(groupRows);
+  redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}#session-scheduling`);
+}
+
+export type SessionPreviewRow = {
+  fixtureId: string;
+  when: string;
+  pitch: string;
+  match: string;
+  stage: string;
+};
+export type SessionScheduleState = {
+  error: string | null;
+  preview?: SessionPreviewRow[];
+  unscheduled?: { match: string; stage: string; reason: string }[];
+};
+
+// Builds a calendar for one stage from its playing sessions. intent
+// "preview" only returns what it would do; "publish" recomputes the same
+// schedule from the database (never trusting a client-sent preview) and
+// saves it. Fixtures with a recorded score never move.
+export async function scheduleFromSessions(
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  competitionId: string,
+  _prev: SessionScheduleState,
+  formData: FormData,
+): Promise<SessionScheduleState> {
+  if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug)))
+    return { error: "You do not have permission to schedule this tournament." };
+  const tournament = await getTournamentAdminView(orgSlug, tournamentSlug);
+  const competition = tournament?.competitions.find((c) => c.id === competitionId);
+  if (!tournament || !competition) return { error: "Competition not found." };
+  if (competition.sessionAllocation === "manual")
+    return { error: "This stage is set to manual — set each fixture's time from the fixtures page." };
+
+  const int = (name: string, fallback: number | null) => {
+    const raw = String(formData.get(name) ?? "").trim();
+    if (!raw) return fallback;
+    const n = Number(raw);
+    return Number.isInteger(n) ? n : Number.NaN;
+  };
+  const knockout = competition.format === "knockout";
+  const matchMinutes = int("matchMinutes", knockout ? tournament.schedule.knockoutMatchMinutes : tournament.schedule.groupMatchMinutes)!;
+  const gapMinutes = int("gapMinutes", knockout ? tournament.schedule.knockoutGapMinutes : tournament.schedule.groupGapMinutes)!;
+  const restMinutes = int("restMinutes", 20)!;
+  const maxPerTeam = int("maxPerTeam", null);
+  const reschedule = formData.get("reschedule") === "on";
+
+  const [sessions, fixtures, configs] = await Promise.all([
+    getPlayingSessions(tournamentId),
+    getFixtures(tournamentId),
+    getCompetitionSessionConfig([competitionId]),
+  ]);
+  const pitchMap = await getSessionPitchIds(sessions.map((s) => s.id));
+  const allPitchIds = tournament.pitches.map((p) => p.id);
+  if (allPitchIds.length === 0) return { error: "Add at least one pitch before scheduling." };
+
+  // A 1-day tournament without session rows is one window: its date and
+  // the start/finish times from "Date & timings".
+  const definitions: SessionDefinition[] = sessions.map((s) => ({
+    id: s.id, sessionDate: s.sessionDate, weekday: s.weekday, startTime: s.startTime, endTime: s.endTime,
+    pitchIds: pitchMap[s.id]?.length ? pitchMap[s.id] : allPitchIds,
+  }));
+  if (definitions.length === 0 && tournament.startsAt && tournament.schedule.startTime && tournament.schedule.endTime) {
+    definitions.push({
+      id: "day", sessionDate: tournament.startsAt, weekday: null,
+      startTime: tournament.schedule.startTime, endTime: tournament.schedule.endTime, pitchIds: allPitchIds,
+    });
+  }
+  if (definitions.length === 0) return { error: "Add playing days or nights before scheduling." };
+  const windows = expandSessions(definitions, tournament.startsAt, tournament.endsAt, tournament.schedule.timeZone);
+
+  const stageFixtures = fixtures.filter((f) =>
+    f.competitionId === competitionId && !f.score && (reschedule || !f.scheduledAt));
+  if (stageFixtures.length === 0)
+    return { error: reschedule ? "This stage has no unplayed fixtures." : "Every fixture in this stage already has a time. Tick “reschedule” to move them." };
+
+  // Knockout stages fed by a group stage, or by another knockout's
+  // losers, start after those matches have all been scheduled and played.
+  let notBefore = Date.now();
+  const feeders = competition.advanceFromPositionStart != null
+    ? fixtures.filter((f) => !f.isKnockout)
+    : competition.feederCompetitionId ? fixtures.filter((f) => f.competitionId === competition.feederCompetitionId) : [];
+  if (feeders.length > 0) {
+    if (feeders.some((f) => !f.scheduledAt)) return { error: "Schedule the stage that feeds this one first." };
+    for (const f of feeders) {
+      notBefore = Math.max(notBefore, Date.parse(f.scheduledAt!) + ((f.durationMinutes ?? matchMinutes) + restMinutes) * 60_000);
+    }
+  }
+
+  const config = configs[competitionId];
+  let result: ReturnType<typeof scheduleAcrossSessions>;
+  try {
+    result = scheduleAcrossSessions(
+      stageFixtures.map((f) => ({ ...f, isKnockout: f.isKnockout })),
+      windows,
+      {
+        matchMinutes, gapMinutes, restMinutes, maxMatchesPerTeamPerWindow: maxPerTeam,
+        mode: competition.sessionAllocation, allowedSessionIds: config.sessionIds, groupSessions: config.groupSessions,
+        existingFixtures: fixtures.filter((f) => !stageFixtures.includes(f)), notBefore,
+      },
+    );
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Could not build a schedule." };
+  }
+
+  if (formData.get("intent") === "publish") {
+    if (result.scheduled.length === 0) return { error: "Nothing could be scheduled with these settings." };
+    const supabase = await createClient();
+    const failure = await applySchedule(supabase, result.scheduled);
+    if (failure) return { error: failure };
+    redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}#session-scheduling`);
+  }
+
+  const byId = new Map(fixtures.map((f) => [f.id, f]));
+  const pitchName = new Map(tournament.pitches.map((p) => [p.id, p.name]));
+  const label = (id: string) => {
+    const f = byId.get(id)!;
+    return {
+      match: `${f.team1Name || "TBD"} v ${f.team2Name || "TBD"}`,
+      stage: f.groupLabel ? `Group ${f.groupLabel} · ${f.round ?? ""}` : (f.round ?? ""),
+    };
+  };
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString("en-GB", {
+      timeZone: tournament.schedule.timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+    });
+  return {
+    error: null,
+    preview: [...result.scheduled]
+      .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
+      .map((s) => ({ fixtureId: s.id, when: when(s.scheduledAt), pitch: pitchName.get(s.pitchId) ?? "", ...label(s.id) })),
+    unscheduled: result.unscheduled.map((u) => ({ ...label(u.id), reason: u.reason })),
+  };
 }
 
 const MAX_TEST_TEAMS = 128;
