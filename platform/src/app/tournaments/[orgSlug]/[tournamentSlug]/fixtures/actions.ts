@@ -7,6 +7,7 @@ import { advanceBracket, maybeAutoGenerateGroupFedCompetitions } from "@/lib/bra
 import { getTournamentBySlug, listPitches } from "@/lib/tournaments";
 import { getFixtures } from "@/lib/fixtures";
 import { scheduleConflict } from "@/lib/scheduling";
+import { writeAdminScore } from "@/lib/score-write";
 import { isOrgAdmin } from "@/lib/orgs";
 
 export type ScoreActionState = { error: string | null };
@@ -197,7 +198,7 @@ export async function adminSetScore(
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { error } = await supabase.from("scores").upsert(
+  const { error } = await writeAdminScore(supabase,
     {
       fixture_id: fixtureId,
       score1,
@@ -211,7 +212,6 @@ export async function adminSetScore(
       confirmed_by: user?.id ?? null,
       dispute_note: null,
     },
-    { onConflict: "fixture_id" },
   );
   if (error) {
     return { error: error.message };

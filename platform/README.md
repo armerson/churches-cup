@@ -205,7 +205,9 @@ Resolved in the security/internationalisation release:
   and junior first-name redaction in Postgres. Opaque scorer IDs preserve
   separate totals for juniors sharing a first name. Only authorised managers
   and organisers receive full names for editing. Browser roles cannot select
-  the raw scorer columns; stored names and results are retained.
+  the raw scorer columns; stored names and results are retained. Organiser
+  saves use separate RLS-protected INSERT/UPDATE operations, because Postgres
+  upsert would also require read access to the excluded scorer columns.
 - English, Spanish, Albanian and Czech cover navigation, public discovery,
   authentication, team management, matchday and organiser forms. The header
   selector persists a validated cookie, with browser-language negotiation and
@@ -218,7 +220,7 @@ Resolved in the security/internationalisation release:
   live transfer/payout readiness before reserving a place. Unsupported offices
   can still organise free events.
 
-Validation: 53 application tests; real Postgres anonymous, unrelated-user,
+Validation: 55 application tests; real Postgres anonymous, unrelated-user,
 manager and office-admin role tests (`tests/sql/privacy-and-office.sql`);
 TypeScript, lint, production build; populated screen rendering and browser
 language-switch/mobile-layout checks. Run the SQL test only against a disposable
