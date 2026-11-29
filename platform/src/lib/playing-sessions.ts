@@ -77,7 +77,7 @@ type ParsedSessions =
 // For single_day this returns no sessions and passes startsAt/endsAt
 // straight through, so the 1-day create flow behaves exactly as before.
 // multi_day derives the tournament's own start/end dates from its
-// earliest/latest session; weekly requires a season start and end.
+// earliest/latest session; weekly requires a season start only.
 export function parsePlayingSessions(
   type: TournamentType,
   formData: FormData,
@@ -111,9 +111,12 @@ export function parsePlayingSessions(
   if (sessions.length < 1) return { error: "Add at least one playing night." };
   const weekdays = sessions.map((s) => s.weekday);
   if (new Set(weekdays).size !== weekdays.length) return { error: "Each night of the week can only be listed once." };
-  if (!startsAt || !endsAt) return { error: "A weekly tournament needs a season start and end date." };
-  if (endsAt < startsAt) return { error: "The season end date must be on or after its start date." };
-  return { error: null, sessions, startsAt, endsAt };
+  // No end date at creation: a weekly season ends when its last game is
+  // played, which isn't known until teams have entered and fixtures are
+  // scheduled. scheduleFromSessions sets ends_at when a schedule is
+  // published.
+  if (!startsAt) return { error: "A weekly tournament needs a season start date." };
+  return { error: null, sessions, startsAt, endsAt: null };
 }
 
 export function describeSession(s: { sessionDate: string | null; weekday: number | null; startTime: string; endTime: string }): string {

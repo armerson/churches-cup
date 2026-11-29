@@ -819,5 +819,16 @@
   "This permanently deletes the tournament and everything set up in it: competitions, pitches, playing sessions, fixtures, notices and any preview test teams. It can't be undone.": "Tímto trvale smažete turnaj a vše, co je v něm nastaveno: soutěže, hřiště, hrací termíny, zápasy, oznámení i zkušební týmy. Akci nelze vrátit.",
   "Type {0} to confirm": "Pro potvrzení napište {0}",
   "Deleting…": "Mažu…",
-  "Delete tournament": "Smazat turnaj"
+  "Delete tournament": "Smazat turnaj",
+  "The season's end date is set automatically from the last game once you publish the fixtures.": "Datum konce sezóny se nastaví automaticky podle posledního zápasu, jakmile zveřejníte rozpis.",
+  "Entry deposit to hold a place (non-refundable; paid online when registering; blank or 0 for none)": "Záloha na rezervaci místa (nevratná; platí se online při registraci; prázdné nebo 0, pokud není)",
+  "Match fee per team, per game (paid on the night; leave blank if none)": "Poplatek za tým a zápas (platí se na místě; nechte prázdné, pokud není)",
+  "End date confirmed once the fixtures are published.": "Datum konce bude potvrzen po zveřejnění rozpisu.",
+  "deposit to hold your place": "záloha na rezervaci místa",
+  "The deposit is non-refundable and is paid online when you register.": "Záloha je nevratná a platí se online při registraci.",
+  "per team, per game — paid on the night": "za tým a zápas — platí se na místě",
+  "{0} deposit": "Záloha {0}",
+  "No deposit": "Bez zálohy",
+  "{0} per game": "{0} za zápas",
+  "Weekly from": "Každý týden od"
 }

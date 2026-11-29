@@ -26,7 +26,7 @@ import { isOrgAdmin } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getTournamentAudienceUserIds, sendPushToUsers } from "@/lib/push";
 import { COUNTRY_CODES, isCurrency } from "@/lib/regions";
-import { DEFAULT_SCHEDULE, scheduleWindowError, validTimeZone, parseScheduleForm, parseUKDateTime } from "@/lib/tournament-schedule";
+import { DEFAULT_SCHEDULE, formatUKDateTime, scheduleWindowError, validTimeZone, parseScheduleForm, parseUKDateTime } from "@/lib/tournament-schedule";
 import {
   parsePlayingSessions,
   parseSessionRow,
@@ -91,6 +91,7 @@ export type TournamentFormValues = {
   venueName: string;
   venueAddress: string;
   entryFee: string;
+  matchFee: string;
   country: string;
   currency: string;
   timeZone: string;
@@ -115,6 +116,7 @@ function tournamentFormValuesFrom(formData: FormData): TournamentFormValues {
     venueName: String(formData.get("venueName") ?? ""),
     venueAddress: String(formData.get("venueAddress") ?? ""),
     entryFee: String(formData.get("entryFee") ?? ""),
+    matchFee: String(formData.get("matchFee") ?? ""),
     country: String(formData.get("country") ?? "GB"),
     currency: String(formData.get("currency") ?? "GBP"),
     timeZone: String(formData.get("timeZone") ?? "Europe/London"),
@@ -205,6 +207,14 @@ export async function createTournament(
   if (!tournamentType) {
     return { error: "Choose a tournament type.", values };
   }
+  // Weekly only: a stated per-game fee, paid on the night (never charged
+  // online — see 20261130110000_weekly_fees.sql).
+  const matchFeeRaw = tournamentType === "weekly" ? values.matchFee.trim() : "";
+  if (matchFeeRaw && !/^\d+(?:\.\d{1,2})?$/.test(matchFeeRaw))
+    return { error: "Use a match fee with at most two decimal places.", values };
+  const matchFeeCents = matchFeeRaw ? Math.round(Number.parseFloat(matchFeeRaw) * 100) : null;
+  if (matchFeeCents != null && matchFeeCents > 99999999)
+    return { error: "Match fee must be a valid amount.", values };
   const parsedSessions = parsePlayingSessions(tournamentType, formData, startsAt, endsAt);
   if (parsedSessions.error !== null) {
     return { error: parsedSessions.error, values };
@@ -242,6 +252,7 @@ export async function createTournament(
       website_registration_opens_at: websiteRegistrationOpensAt,
       app_registration_opens_at: appRegistrationOpensAt,
       tournament_type: tournamentType,
+      match_fee_cents: matchFeeCents,
     })
     .select("id")
     .single();
@@ -614,7 +625,15 @@ export async function scheduleFromSessions(
     });
   }
   if (definitions.length === 0) return { error: "Add playing days or nights before scheduling." };
-  const windows = expandSessions(definitions, tournament.startsAt, tournament.endsAt, tournament.schedule.timeZone);
+  // A weekly season is open-ended until its fixtures are published, so
+  // look up to a year ahead from the season start for free nights.
+  let seasonEnd = tournament.endsAt;
+  if (tournament.tournamentType === "weekly" && tournament.startsAt) {
+    const horizon = new Date(`${tournament.startsAt}T12:00:00Z`);
+    horizon.setUTCDate(horizon.getUTCDate() + 365);
+    seasonEnd = horizon.toISOString().slice(0, 10);
+  }
+  const windows = expandSessions(definitions, tournament.startsAt, seasonEnd, tournament.schedule.timeZone);
 
   const stageFixtures = fixtures.filter((f) =>
     f.competitionId === competitionId && !f.score && (reschedule || !f.scheduledAt));
@@ -655,6 +674,22 @@ export async function scheduleFromSessions(
     const supabase = await createClient();
     const failure = await applySchedule(supabase, result.scheduled);
     if (failure) return { error: failure };
+    if (tournament.tournamentType === "weekly") {
+      // The season ends on the day of its last scheduled game, in the
+      // event's own time zone. Recomputed on every publish, so later
+      // stages (a playoff) or rescheduling move it on.
+      const last = [...fixtures.filter((f) => !stageFixtures.includes(f)), ...result.scheduled]
+        .map((f) => f.scheduledAt)
+        .filter((at): at is string => !!at)
+        .sort()
+        .at(-1);
+      if (last) {
+        await supabase
+          .from("tournaments")
+          .update({ ends_at: formatUKDateTime(last, tournament.schedule.timeZone).slice(0, 10) })
+          .eq("id", tournamentId);
+      }
+    }
     redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}#session-scheduling`);
   }
 

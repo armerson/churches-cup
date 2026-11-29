@@ -23,7 +23,7 @@ export function TournamentCard({ tournament: t, }: {
         <div className="inline-meta">
           <span>
             <Icon name="calendar"/>
-            {t.startsAt ? <><LocalDate value={t.startsAt}/>{t.endsAt && t.endsAt !== t.startsAt ? <> – <LocalDate value={t.endsAt}/></> : null}</> : <Text>{"Date to be announced"}</Text>}
+            {t.startsAt ? <>{t.tournamentType === "weekly" && <Text>{"Weekly from "}</Text>}<LocalDate value={t.startsAt}/>{t.endsAt && t.endsAt !== t.startsAt ? <> – <LocalDate value={t.endsAt}/></> : null}</> : <Text>{"Date to be announced"}</Text>}
           </span>
           <span>
             <Icon name="pin"/>
@@ -33,7 +33,9 @@ export function TournamentCard({ tournament: t, }: {
         <p className="tournament-card-time"><Icon name="clock"/>{t.schedule?.startTime || t.schedule?.endTime ? <>{t.schedule.startTime || "?"} – {t.schedule.endTime || "?"}</> : <Text>{"Times to be confirmed"}</Text>}<span>{t.schedule?.timeZone ?? "Europe/London"}</span></p>
         <div className="card-bottom">
           <span>
-            {t.entryFeeCents
+            {t.tournamentType === "weekly"
+            ? <>{t.entryFeeCents ? <Text values={[formatMoney(t.entryFeeCents, t.region.currency)]}>{"{0} deposit"}</Text> : <Text>{"No deposit"}</Text>}{t.matchFeeCents ? <> · <Text values={[formatMoney(t.matchFeeCents, t.region.currency)]}>{"{0} per game"}</Text></> : null}</>
+            : t.entryFeeCents
             ? <Text values={[formatMoney(t.entryFeeCents, t.region.currency)]}>{"{0} per team"}</Text> : <Text>{"Free entry"}</Text>}
           </span>
           <strong>

@@ -76,12 +76,16 @@ test("weekly allows any number of distinct weekdays, each with its own hours", (
   );
 });
 
-test("weekly rejects a repeated weekday, a missing season, and an inverted season", () => {
+test("weekly needs a season start but no end date, and rejects a repeated weekday", () => {
   const rows = form([["2", "19:00", "21:00"], ["2", "19:00", "21:00"]], "sessionWeekday");
-  assert.match(ps.parsePlayingSessions("weekly", rows, "2027-09-01", "2028-05-31").error, /only be listed once/);
+  assert.match(ps.parsePlayingSessions("weekly", rows, "2027-09-01", null).error, /only be listed once/);
   const one = () => form([["2", "19:00", "21:00"]], "sessionWeekday");
-  assert.match(ps.parsePlayingSessions("weekly", one(), null, "2028-05-31").error, /season start and end/);
-  assert.match(ps.parsePlayingSessions("weekly", one(), "2028-05-31", "2027-09-01").error, /on or after/);
+  assert.match(ps.parsePlayingSessions("weekly", one(), null, null).error, /season start/);
+  // The end is set later from the published schedule, so any end date
+  // submitted at creation is ignored.
+  const r = ps.parsePlayingSessions("weekly", one(), "2027-09-01", "2028-05-31");
+  assert.equal(r.error, null);
+  assert.equal(r.endsAt, null);
 });
 
 test("every session needs valid times that finish after they start; fully blank rows are ignored", () => {

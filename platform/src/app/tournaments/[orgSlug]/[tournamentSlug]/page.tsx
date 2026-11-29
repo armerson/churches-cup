@@ -62,11 +62,13 @@ async function TournamentContent({ params }: Props) {
                 <div>
                   <small><Text>{"When"}</Text></small>
                   <strong>
+                    {t.tournamentType === "weekly" && <Text>{"Weekly from "}</Text>}
                     {formatDate(t.startsAt)}
                     {t.endsAt && t.endsAt !== t.startsAt
             ? <> – {formatDate(t.endsAt)}</>
             : ""}
                   </strong>
+                  {t.tournamentType === "weekly" && !t.endsAt && (<p className="text-xs muted mt-1"><Text>{"End date confirmed once the fixtures are published."}</Text></p>)}
                 </div>
               </div>
               <div className="info-item">
@@ -124,9 +126,15 @@ async function TournamentContent({ params }: Props) {
             : <Text>{"Free"}</Text>}
             </strong>
             <span className="muted text-sm">
-              {t.entryFeeCents ? <Text>{"per team"}</Text> : <Text>{"team entry"}</Text>}
+              {t.tournamentType === "weekly" && t.entryFeeCents
+            ? <Text>{"deposit to hold your place"}</Text>
+            : t.entryFeeCents ? <Text>{"per team"}</Text> : <Text>{"team entry"}</Text>}
             </span>
           </div>
+          {t.tournamentType === "weekly" && (<div className="flex flex-col gap-1 text-sm mb-3">
+              {t.entryFeeCents > 0 && (<p className="text-xs muted"><Text>{"The deposit is non-refundable and is paid online when you register."}</Text></p>)}
+              {t.matchFeeCents != null && t.matchFeeCents > 0 && (<p><strong>{formatMoney(t.matchFeeCents, t.region.currency)}</strong> <Text>{"per team, per game — paid on the night"}</Text></p>)}
+            </div>)}
           {t.registrationClosesAt && (<p className="text-xs muted"><Text>{"Registration closes "}</Text>{formatDate(t.registrationClosesAt, "Date to be announced", t.schedule.timeZone)}
             </p>)}
           <Suspense fallback={<Skeleton cards={1}/>}>

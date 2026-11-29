@@ -1303,6 +1303,27 @@ admin page still shows the existing bulk schedulers, unchanged.
 **Not verified in a signed-in browser yet** — the engine and RLS are
 tested; the preview/publish round trip needs a test organiser account.
 
+## Weekly fees and open-ended seasons
+
+Decided with the organiser: multi-day (weekend) tournaments are
+unchanged. Weekly tournaments take **no end date at creation** —
+`parsePlayingSessions` now requires only a season start and always
+returns `endsAt: null` for weekly. `scheduleFromSessions` looks 365
+days ahead from the season start for windows, and on publish sets
+`ends_at` to the local date of the tournament's last scheduled fixture
+(recomputed on every publish, so a later playoff stage moves it on).
+
+`20261130110000_weekly_fees.sql` adds `tournaments.match_fee_cents`
+(anon-readable). For weekly tournaments the existing entry fee is
+presented as a **non-refundable deposit to hold a team's place**, still
+paid online at registration through the unchanged Stripe path; the
+match fee is per team per game, **displayed only and paid on the
+night** — nothing in the payments code reads it, deliberately (online
+per-match charging would need saved cards, failures and refunds).
+Shown on the create form, the public tournament page and discovery
+cards. **Apply the migration before deploying**: discovery and
+tournament pages select `match_fee_cents` and fail without it.
+
 **Not done yet — later slices of this same model, not separate
 engines**: a finals-night rule *within* one knockout competition (today the
 final shares its competition's sessions — put it on its own night by

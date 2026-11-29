@@ -819,5 +819,16 @@
   "This permanently deletes the tournament and everything set up in it: competitions, pitches, playing sessions, fixtures, notices and any preview test teams. It can't be undone.": "Esto elimina para siempre el torneo y todo lo configurado en él: competiciones, campos, sesiones de juego, partidos, avisos y los equipos de prueba. No se puede deshacer.",
   "Type {0} to confirm": "Escribe {0} para confirmar",
   "Deleting…": "Eliminando…",
-  "Delete tournament": "Eliminar torneo"
+  "Delete tournament": "Eliminar torneo",
+  "The season's end date is set automatically from the last game once you publish the fixtures.": "La fecha de fin de temporada se fija automáticamente con el último partido al publicar el calendario.",
+  "Entry deposit to hold a place (non-refundable; paid online when registering; blank or 0 for none)": "Depósito para reservar plaza (no reembolsable; se paga en línea al inscribirse; en blanco o 0 si no hay)",
+  "Match fee per team, per game (paid on the night; leave blank if none)": "Cuota por equipo y partido (se paga el mismo día; en blanco si no hay)",
+  "End date confirmed once the fixtures are published.": "La fecha de fin se confirmará al publicar el calendario.",
+  "deposit to hold your place": "de depósito para reservar tu plaza",
+  "The deposit is non-refundable and is paid online when you register.": "El depósito no es reembolsable y se paga en línea al inscribirte.",
+  "per team, per game — paid on the night": "por equipo y partido, se paga el mismo día",
+  "{0} deposit": "{0} de depósito",
+  "No deposit": "Sin depósito",
+  "{0} per game": "{0} por partido",
+  "Weekly from": "Semanal desde el"
 }
