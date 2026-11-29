@@ -1,11 +1,18 @@
 import "server-only";
 import { calculateStandings, type FixtureWithTeams } from "./fixtures";
 
-export type GroupStandings = { groupLabel: string; rows: ReturnType<typeof calculateStandings> };
+export type GroupStandings = {
+  groupLabel: string;
+  rows: ReturnType<typeof calculateStandings>;
+};
 
-export function calculateStandingsByGroup(fixtures: FixtureWithTeams[]): GroupStandings[] {
+export function calculateStandingsByGroup(
+  fixtures: FixtureWithTeams[],
+): GroupStandings[] {
   const groupLabels = [
-    ...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null)),
+    ...new Set(
+      fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null),
+    ),
   ];
   return groupLabels.map((groupLabel) => ({
     groupLabel,
@@ -13,43 +20,53 @@ export function calculateStandingsByGroup(fixtures: FixtureWithTeams[]): GroupSt
   }));
 }
 
-// True once every group's round-robin is fully played. Compares each
-// team's confirmed `played` count against how many group fixtures were
-// actually GENERATED for that team in that group, rather than assuming
-// "group size - 1" (a single round-robin leg) — a league competition
-// can run a double round-robin (see generateRoundRobinFixtures's `legs`
-// parameter), where each team has twice that many fixtures, and
-// hardcoding the single-leg assumption here would have triggered
-// position-based seeding (Championship/Plate/Shield's direct portion,
-// or a league's own end-of-season playoff) after only the first leg
-// finished, not the whole season. Used to gate that seeding —
-// generating from a position before every group has actually reached it
-// would seed from a still-moving table.
+// Count every generated participant and fixture, including unplayed games.
+// Supports single-leg groups and home-and-away leagues. Standings alone can
+// temporarily mistake a four-team group for a finished two-team group.
 export function allGroupsComplete(fixtures: FixtureWithTeams[]): boolean {
-  const groupLabels = [
-    ...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null)),
-  ];
-  if (groupLabels.length === 0) return false;
-
-  return groupLabels.every((groupLabel) => {
-    const groupFixtures = fixtures.filter((f) => f.groupLabel === groupLabel);
-    const expectedByRegistration = new Map<string, number>();
-    for (const f of groupFixtures) {
-      if (f.team1RegistrationId) {
-        expectedByRegistration.set(f.team1RegistrationId, (expectedByRegistration.get(f.team1RegistrationId) ?? 0) + 1);
-      }
-      if (f.team2RegistrationId) {
-        expectedByRegistration.set(f.team2RegistrationId, (expectedByRegistration.get(f.team2RegistrationId) ?? 0) + 1);
-      }
-    }
-    if (expectedByRegistration.size < 2) return false;
-
-    const rows = calculateStandings(fixtures, groupLabel);
-    const playedByRegistration = new Map(
-      rows.filter((r) => r.registrationId).map((r) => [r.registrationId!, r.played]),
+  const groups = new Map<string, FixtureWithTeams[]>();
+  for (const fixture of fixtures) {
+    if (fixture.isKnockout || !fixture.groupLabel) continue;
+    if (!groups.has(fixture.groupLabel)) groups.set(fixture.groupLabel, []);
+    groups.get(fixture.groupLabel)!.push(fixture);
+  }
+  if (groups.size === 0) return false;
+  return [...groups.values()].every((matches) => {
+    const teams = new Set(
+      matches
+        .flatMap((f) => [f.team1RegistrationId, f.team2RegistrationId])
+        .filter((id) => id != null),
     );
-    return [...expectedByRegistration.entries()].every(
-      ([registrationId, expected]) => (playedByRegistration.get(registrationId) ?? 0) === expected,
+    if (teams.size < 2) return false;
+    const expectedPairs = (teams.size * (teams.size - 1)) / 2;
+    const legs = matches.length / expectedPairs;
+    if (legs !== 1 && legs !== 2) return false;
+    const pairs = new Map<string, number>();
+    const homeAwayPairs = new Set<string>();
+    for (const fixture of matches) {
+      const {
+        team1RegistrationId: home,
+        team2RegistrationId: away,
+        score,
+      } = fixture;
+      if (
+        !home ||
+        !away ||
+        home === away ||
+        score?.status !== "confirmed" ||
+        score.score1 == null ||
+        score.score2 == null
+      )
+        return false;
+      const pair = [home, away].sort().join(":");
+      const homeAway = `${home}:${away}`;
+      if (legs === 2 && homeAwayPairs.has(homeAway)) return false;
+      homeAwayPairs.add(homeAway);
+      pairs.set(pair, (pairs.get(pair) ?? 0) + 1);
+    }
+    return (
+      pairs.size === expectedPairs &&
+      [...pairs.values()].every((count) => count === legs)
     );
   });
 }
@@ -70,7 +87,9 @@ export type GroupProgress = {
 // before contributing anything.
 export function getGroupProgress(fixtures: FixtureWithTeams[]): GroupProgress {
   const groupLabels = [
-    ...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null)),
+    ...new Set(
+      fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null),
+    ),
   ];
 
   let totalDone = 0;
@@ -80,7 +99,9 @@ export function getGroupProgress(fixtures: FixtureWithTeams[]): GroupProgress {
   for (const groupLabel of groupLabels) {
     const groupFixtures = fixtures.filter((f) => f.groupLabel === groupLabel);
     const needed = groupFixtures.length; // every round-robin fixture generated for this group
-    const done = groupFixtures.filter((f) => f.score?.status === "confirmed").length;
+    const done = groupFixtures.filter(
+      (f) => f.score?.status === "confirmed",
+    ).length;
     totalDone += done;
     totalNeeded += needed;
     if (done < needed) incompleteGroups.push({ groupLabel, done, needed });
@@ -101,11 +122,15 @@ export type TopScorer = { name: string; goals: number };
 // counting pending (not just confirmed) scores, since a scorer should
 // show up as soon as a result is submitted rather than waiting on admin
 // confirmation.
-export function getTopScorers(fixtures: FixtureWithTeams[], limit = 10): TopScorer[] {
+export function getTopScorers(
+  fixtures: FixtureWithTeams[],
+  limit = 10,
+): TopScorer[] {
   const tally = new Map<string, number>();
   for (const fixture of fixtures) {
     const score = fixture.score;
-    if (!score || (score.status !== "confirmed" && score.status !== "pending")) continue;
+    if (!score || (score.status !== "confirmed" && score.status !== "pending"))
+      continue;
     for (const name of [...score.scorers1, ...score.scorers2]) {
       if (!name) continue;
       tally.set(name, (tally.get(name) ?? 0) + 1);
@@ -119,11 +144,15 @@ export function getTopScorers(fixtures: FixtureWithTeams[], limit = 10): TopScor
 
 export type GroupedEntrant = { registrationId: string; groupLabel: string };
 
-function entrantsAtPosition(fixtures: FixtureWithTeams[], position: number): GroupedEntrant[] {
+function entrantsAtPosition(
+  fixtures: FixtureWithTeams[],
+  position: number,
+): GroupedEntrant[] {
   const entrants: GroupedEntrant[] = [];
   for (const { groupLabel, rows } of calculateStandingsByGroup(fixtures)) {
     const row = rows[position - 1];
-    if (row?.registrationId) entrants.push({ registrationId: row.registrationId, groupLabel });
+    if (row?.registrationId)
+      entrants.push({ registrationId: row.registrationId, groupLabel });
   }
   return entrants;
 }
@@ -147,9 +176,11 @@ export function getGroupPositionEntrants(
   positionStart: number,
   positionEnd: number,
 ): string[] {
-  return getGroupPositionEntrantsWithGroup(fixtures, positionStart, positionEnd).map(
-    (e) => e.registrationId,
-  );
+  return getGroupPositionEntrantsWithGroup(
+    fixtures,
+    positionStart,
+    positionEnd,
+  ).map((e) => e.registrationId);
 }
 
 // Same as getGroupPositionEntrants, but keeps each entrant's originating
@@ -174,12 +205,16 @@ export function getGroupPositionEntrantsWithGroup(
 // came from (the loser itself only knows it lost a Championship match,
 // not which group it finished in), for the same same-group-avoidance
 // reason as above.
-export function buildGroupMembership(fixtures: FixtureWithTeams[]): Map<string, string> {
+export function buildGroupMembership(
+  fixtures: FixtureWithTeams[],
+): Map<string, string> {
   const membership = new Map<string, string>();
   for (const f of fixtures) {
     if (!f.groupLabel) continue;
-    if (f.team1RegistrationId) membership.set(f.team1RegistrationId, f.groupLabel);
-    if (f.team2RegistrationId) membership.set(f.team2RegistrationId, f.groupLabel);
+    if (f.team1RegistrationId)
+      membership.set(f.team1RegistrationId, f.groupLabel);
+    if (f.team2RegistrationId)
+      membership.set(f.team2RegistrationId, f.groupLabel);
   }
   return membership;
 }

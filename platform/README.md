@@ -56,6 +56,30 @@ the fragment before rendering the password form.
 After changing Supabase's Site URL, request a fresh reset email: links already
 sent still contain their original redirect address.
 
+### Google sign-in
+
+The sign-in and sign-up screens share a Google OAuth button. It uses the
+existing Supabase SSR session and PKCE cookies, with `/auth/callback` exchanging
+the code. Email/password and password recovery remain available.
+
+To activate it for production:
+
+1. In Google Auth Platform, configure an external audience (production access,
+   not just test users), app branding, and only `openid`, email and profile scopes.
+2. Create a Web application OAuth client with origin
+   `https://events.ambassadorsfc.org` and redirect URI
+   `https://kkigurysecyxnatjebxg.supabase.co/auth/v1/callback`.
+3. Enter the client ID and secret in Supabase → Authentication → Sign In /
+   Providers → Google, then enable the provider. Keep nonce and email checks on.
+   The secret belongs in Supabase, never in source or `NEXT_PUBLIC_` variables.
+4. Add `https://events.ambassadorsfc.org/auth/callback` to Supabase's allowed
+   redirect URLs, alongside the existing confirmation and recovery URLs.
+5. Test a fresh Google sign-in and an existing account with the same verified
+   email, then verify logout and email/password sign-in still work.
+
+Until the provider is enabled, the button explains that Google sign-in is
+unavailable and leaves the email form usable. No database permissions change.
+
 ## Push notifications
 
 Apply `supabase/migrations/20261129100000_push_subscriptions.sql` in the
@@ -99,3 +123,9 @@ the existing server-side generation, progression and cleanup paths use it.
 Apply `supabase/migrations/20261129075449_public_tournament_browsing.sql` to enable signed-out discovery and match-centre reads. This grants SELECT on the named public columns only, with RLS still enabled. Anonymous visitors see public tournaments in registration-open, in-progress or completed status, confirmed entrant team names and confirmed scores. Existing suppression rules hide protected fixtures/results. Private events, drafts, archived events, contacts, rosters, payments, user identifiers and internal dispute notes are not exposed. Signed-in manager and organiser access is unchanged.
 
 A tournament must be published from its organiser workspace before it appears in public discovery. The permission migration does not publish or alter tournament records. Verified against a fresh local database with explicit anonymous and authenticated roles, including successful public joins/counts, rejected private-column reads and writes, and retained organiser/manager access.
+
+## Tournament rehearsal and regression checks
+
+Run `npm test` for the group-completion and fixture-read regression checks. Knockout calculations read only the data they use, so their backend role does not need access to display-only pitch labels. Group completion counts all generated entrants and round-robin pairs, including unplayed matches, before allowing qualification.
+
+A disposable local Postgres rehearsal exercised 32 real free registrations and squads, 48 group score submissions/confirmations through the server actions, automatic Cup/Plate generation after the last group result, Shield generation after the Cup first round, and all 85 fixtures through three penalty-decided finals. Public/private role checks were verified separately; no live tournament results were changed by the rehearsal.

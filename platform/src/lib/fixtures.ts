@@ -49,6 +49,43 @@ export type FixtureWithTeams = {
   durationMinutes: number | null;
 };
 
+// The API projections share this shape; private score fields and pitch
+// enrichment are optional because they are omitted from narrower queries.
+type Relation<T> = T | T[] | null;
+type FixtureQueryRow = {
+  id: string;
+  competition_id: string | null;
+  bracket_match_id: number | null;
+  round: string | null;
+  group_label: string | null;
+  pitch_id: string | null;
+  scheduled_at: string | null;
+  duration_minutes?: number | null;
+  competition: Relation<{ name: string }>;
+  pitch?: Relation<{ name: string; colour: string | null }>;
+  team1: Relation<{
+    id: string;
+    team_id: string;
+    team: Relation<{ name: string }>;
+  }>;
+  team2: Relation<{
+    id: string;
+    team_id: string;
+    team: Relation<{ name: string }>;
+  }>;
+  scores: Relation<{
+    score1: number | null;
+    score2: number | null;
+    pen_score1: number | null;
+    pen_score2: number | null;
+    status: FixtureScore["status"];
+    submitted_by?: string | null;
+    dispute_note?: string | null;
+    scorers1: string[];
+    scorers2: string[];
+  }>;
+};
+
 // Not cached — reads the session cookie, must sit behind Suspense.
 // `client` lets an internal, already-privileged caller (lib/bracket.ts's
 // feeder-competition auto-generation, which runs via the service-role
@@ -76,12 +113,28 @@ export async function getFixtures(
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
        scores(score1, score2, pen_score1, pen_score2, status, submitted_by, dispute_note, scorers1, scorers2)` as const;
+  // Bracket computation needs scores and entrants, not display-only pitch labels.
+  // Its backend role deliberately has no pitch-table grant. Keep this read
+  // independent of the display enrichment, even when a pitch is assigned.
+  const internalFields =
+    `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at,
+       competition:competitions(name),
+       team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
+       team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
+       scores(score1, score2, pen_score1, pen_score2, status, submitted_by, dispute_note, scorers1, scorers2)` as const;
   const { data, error } = await supabase
     .from("fixtures")
-    .select(includePrivateFields ? privateFields : publicFields)
+    .select<string>(
+      client
+        ? internalFields
+        : includePrivateFields
+          ? privateFields
+          : publicFields,
+    )
     .eq("tournament_id", tournamentId)
     .order("group_label", { ascending: true })
-    .order("round", { ascending: true });
+    .order("round", { ascending: true })
+    .overrideTypes<FixtureQueryRow[], { merge: false }>();
 
   if (error || !data) return [];
 
@@ -94,7 +147,10 @@ export async function getFixtures(
     const competition = Array.isArray(row.competition)
       ? row.competition[0]
       : row.competition;
-    const pitch = Array.isArray(row.pitch) ? row.pitch[0] : row.pitch;
+    const pitchRelation = "pitch" in row ? row.pitch : null;
+    const pitch = Array.isArray(pitchRelation)
+      ? pitchRelation[0]
+      : pitchRelation;
 
     return {
       id: row.id,
@@ -104,10 +160,22 @@ export async function getFixtures(
       round: row.round,
       groupLabel: row.group_label,
       pitchId: row.pitch_id,
-      pitchName: pitch?.name ?? null,
-      pitchColour: pitch?.colour ?? null,
+      pitchName:
+        pitch &&
+        typeof pitch === "object" &&
+        "name" in pitch &&
+        typeof pitch.name === "string"
+          ? pitch.name
+          : null,
+      pitchColour:
+        pitch &&
+        typeof pitch === "object" &&
+        "colour" in pitch &&
+        typeof pitch.colour === "string"
+          ? pitch.colour
+          : null,
       scheduledAt: row.scheduled_at,
-      durationMinutes: row.duration_minutes,
+      durationMinutes: row.duration_minutes ?? null,
       team1Name: team1Info?.name ?? "TBD",
       team2Name: team2Info?.name ?? "TBD",
       team1RegistrationId: team1?.id ?? null,
