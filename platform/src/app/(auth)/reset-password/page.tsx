@@ -1,10 +1,12 @@
+import { AuthLayout } from "@/components/auth-layout";
 import { ResetPasswordForm } from "./reset-password-form";
-
 export default function ResetPasswordPage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-4">
-      <h1 className="text-xl font-semibold">Choose a new password</h1>
+    <AuthLayout
+      title="A fresh start"
+      description="Choose a new password to get back to your team."
+    >
       <ResetPasswordForm />
-    </main>
+    </AuthLayout>
   );
 }

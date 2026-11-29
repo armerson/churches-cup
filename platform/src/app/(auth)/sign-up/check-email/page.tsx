@@ -1,11 +1,19 @@
+import Link from "next/link";
+import { AuthLayout } from "@/components/auth-layout";
+import { Icon } from "@/components/icons";
 export default function CheckEmailPage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-3 px-4 text-center">
-      <h1 className="text-xl font-semibold">Check your email</h1>
-      <p className="text-sm text-zinc-500">
-        We&rsquo;ve sent you a confirmation link. Click it to finish creating
-        your account.
-      </p>
-    </main>
+    <AuthLayout
+      title="Check your inbox"
+      description="We’ve sent you a confirmation link. Open it to finish creating your account."
+    >
+      <div className="notice flex gap-3">
+        <Icon name="check" />
+        <span>Can’t find it? Check your spam or junk folder.</span>
+      </div>
+      <Link href="/sign-in" className="button">
+        Back to sign in
+      </Link>
+    </AuthLayout>
   );
 }

@@ -20,7 +20,11 @@ export type FormState = { error: string | null };
 
 // Service-role writes must authorize the specific tournament, rather than
 // trusting an admin role for an unrelated organisation supplied by the caller.
-async function canManageTournament(tournamentId: string, orgSlug: string, tournamentSlug: string) {
+async function canManageTournament(
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+) {
   if (!(await isOrgAdmin(orgSlug))) return false;
   const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
   return tournament?.id === tournamentId;
@@ -45,7 +49,9 @@ export type TournamentFormValues = {
   appRegistrationOpensAt: string;
 };
 
-export type CreateTournamentFormState = FormState & { values?: TournamentFormValues };
+export type CreateTournamentFormState = FormState & {
+  values?: TournamentFormValues;
+};
 
 function tournamentFormValuesFrom(formData: FormData): TournamentFormValues {
   return {
@@ -60,8 +66,12 @@ function tournamentFormValuesFrom(formData: FormData): TournamentFormValues {
     venueAddress: String(formData.get("venueAddress") ?? ""),
     entryFee: String(formData.get("entryFee") ?? ""),
     registrationClosesAt: String(formData.get("registrationClosesAt") ?? ""),
-    websiteRegistrationOpensAt: String(formData.get("websiteRegistrationOpensAt") ?? ""),
-    appRegistrationOpensAt: String(formData.get("appRegistrationOpensAt") ?? ""),
+    websiteRegistrationOpensAt: String(
+      formData.get("websiteRegistrationOpensAt") ?? "",
+    ),
+    appRegistrationOpensAt: String(
+      formData.get("appRegistrationOpensAt") ?? "",
+    ),
   };
 }
 
@@ -110,10 +120,18 @@ export async function createTournament(
   const venueName = String(formData.get("venueName") ?? "").trim();
   const venueAddress = String(formData.get("venueAddress") ?? "").trim();
   const entryFeePounds = String(formData.get("entryFee") ?? "").trim();
-  const entryFeeCents = entryFeePounds ? Math.round(Number.parseFloat(entryFeePounds) * 100) : 0;
-  const registrationClosesAt = toTimestampOrNull(formData.get("registrationClosesAt"));
-  const websiteRegistrationOpensAt = toTimestampOrNull(formData.get("websiteRegistrationOpensAt"));
-  const appRegistrationOpensAt = toTimestampOrNull(formData.get("appRegistrationOpensAt"));
+  const entryFeeCents = entryFeePounds
+    ? Math.round(Number.parseFloat(entryFeePounds) * 100)
+    : 0;
+  const registrationClosesAt = toTimestampOrNull(
+    formData.get("registrationClosesAt"),
+  );
+  const websiteRegistrationOpensAt = toTimestampOrNull(
+    formData.get("websiteRegistrationOpensAt"),
+  );
+  const appRegistrationOpensAt = toTimestampOrNull(
+    formData.get("appRegistrationOpensAt"),
+  );
 
   if (!name) {
     return { error: "Tournament name is required.", values };
@@ -128,7 +146,8 @@ export async function createTournament(
   }
 
   const slug = slugify(name);
-  const venue = venueName || venueAddress ? { name: venueName, address: venueAddress } : {};
+  const venue =
+    venueName || venueAddress ? { name: venueName, address: venueAddress } : {};
 
   // No permission check here — the tournaments INSERT policy already
   // requires org_admin/tournament_admin via has_org_role(); a non-admin's
@@ -164,7 +183,10 @@ export async function createTournament(
   redirect(`/orgs/${orgSlug}/admin/tournaments/${slug}`);
 }
 
-export async function openRegistration(orgSlug: string, tournamentSlug: string) {
+export async function openRegistration(
+  orgSlug: string,
+  tournamentSlug: string,
+) {
   const supabase = await createClient();
   await supabase
     .from("tournaments")
@@ -182,9 +204,14 @@ export async function addCompetition(
 ): Promise<FormState> {
   const name = String(formData.get("name") ?? "").trim();
   const format = String(formData.get("format") ?? "knockout");
-  const advanceFromPositionStart = toIntOrNull(formData.get("advanceFromPositionStart"));
-  const advanceFromPositionEnd = toIntOrNull(formData.get("advanceFromPositionEnd"));
-  const feederCompetitionId = String(formData.get("feederCompetitionId") ?? "").trim() || null;
+  const advanceFromPositionStart = toIntOrNull(
+    formData.get("advanceFromPositionStart"),
+  );
+  const advanceFromPositionEnd = toIntOrNull(
+    formData.get("advanceFromPositionEnd"),
+  );
+  const feederCompetitionId =
+    String(formData.get("feederCompetitionId") ?? "").trim() || null;
 
   if (!name) {
     return { error: "Competition name is required." };
@@ -256,7 +283,10 @@ export async function createTestRegistrations(
     return { error: "Not authorised." };
   }
 
-  const count = Math.min(MAX_TEST_TEAMS, Math.max(2, toIntOrNull(formData.get("count")) ?? 0));
+  const count = Math.min(
+    MAX_TEST_TEAMS,
+    Math.max(2, toIntOrNull(formData.get("count")) ?? 0),
+  );
   if (count < 2) {
     return { error: "Need at least 2 test teams." };
   }
@@ -330,7 +360,11 @@ export async function createTestRegistrations(
 // re-previewed from a clean slate. Assumes a tournament being previewed
 // has no real registrations yet — it wipes ALL of this tournament's
 // fixtures and bracket progress, not only fixtures involving test teams.
-export async function clearTestData(tournamentId: string, orgSlug: string, tournamentSlug: string) {
+export async function clearTestData(
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+) {
   if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug))) {
     redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
   }
@@ -347,7 +381,10 @@ export async function clearTestData(tournamentId: string, orgSlug: string, tourn
     // AGENTS.md) — the service-role client is the only path in, used here
     // as the trusted consequence of the isOrgAdmin check just above.
     const admin = createAdminClient();
-    await admin.from("bracket_stages").delete().in("competition_id", competitionIds);
+    await admin
+      .from("bracket_stages")
+      .delete()
+      .in("competition_id", competitionIds);
   }
 
   await supabase.from("fixtures").delete().eq("tournament_id", tournamentId);
@@ -357,7 +394,9 @@ export async function clearTestData(tournamentId: string, orgSlug: string, tourn
     .select("team_id, teams!inner(is_test)")
     .eq("tournament_id", tournamentId)
     .eq("teams.is_test", true);
-  const testTeamIds = [...new Set((testRegistrations ?? []).map((r) => r.team_id as string))];
+  const testTeamIds = [
+    ...new Set((testRegistrations ?? []).map((r) => r.team_id as string)),
+  ];
   if (testTeamIds.length > 0) {
     // Deleting the team cascades its registration (and roster/contact
     // rows) away — no separate registrations delete needed.
@@ -398,7 +437,9 @@ export async function generateGroupFixtures(
     return { error: regError.message };
   }
   if (!registrations || registrations.length < 2) {
-    return { error: "Need at least 2 confirmed registrations to generate fixtures." };
+    return {
+      error: "Need at least 2 confirmed registrations to generate fixtures.",
+    };
   }
 
   const groups = splitIntoGroups(
@@ -415,7 +456,9 @@ export async function generateGroupFixtures(
   ).flat();
 
   if (allFixtures.length === 0) {
-    return { error: "No fixtures were generated (not enough teams per group)." };
+    return {
+      error: "No fixtures were generated (not enough teams per group).",
+    };
   }
 
   const { error: insertError } = await supabase.from("fixtures").insert(
@@ -459,7 +502,9 @@ export async function generateKnockoutFixtures(
   const supabase = await createClient();
   const { data: competition, error: compError } = await supabase
     .from("competitions")
-    .select("name, advance_from_position_start, advance_from_position_end, feeder_competition_id")
+    .select(
+      "name, advance_from_position_start, advance_from_position_end, feeder_competition_id",
+    )
     .eq("id", competitionId)
     .eq("tournament_id", tournamentId)
     .maybeSingle();
@@ -480,7 +525,10 @@ export async function generateKnockoutFixtures(
   }
 
   let registrationIds: string[];
-  if (competition.advance_from_position_start != null && competition.advance_from_position_end != null) {
+  if (
+    competition.advance_from_position_start != null &&
+    competition.advance_from_position_end != null
+  ) {
     const fixtures = await getFixtures(tournamentId);
     if (!allGroupsComplete(fixtures)) {
       return { error: "Not every group has finished its round-robin yet." };
@@ -578,15 +626,23 @@ export async function bulkScheduleGroups(
   const matchMinutes = toIntOrNull(formData.get("matchMinutes")) ?? 0;
   const gapMinutes = toIntOrNull(formData.get("gapMinutes")) ?? 0;
   const startAtRaw = String(formData.get("startAt") ?? "").trim();
-  if (matchMinutes <= 0) return { error: "Match length must be a positive number of minutes." };
-  if (gapMinutes < 0) return { error: "Gap between matches can't be negative." };
+  if (matchMinutes <= 0)
+    return { error: "Match length must be a positive number of minutes." };
+  if (gapMinutes < 0)
+    return { error: "Gap between matches can't be negative." };
   if (!startAtRaw) return { error: "Choose a start time for group games." };
   const startAt = new Date(startAtRaw);
 
   const fixtures = await getFixtures(tournamentId);
-  const groupLabels = [...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null))];
+  const groupLabels = [
+    ...new Set(
+      fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null),
+    ),
+  ];
   if (groupLabels.length === 0) {
-    return { error: "No group fixtures to schedule yet — generate them first." };
+    return {
+      error: "No group fixtures to schedule yet — generate them first.",
+    };
   }
 
   const groupPitchIds: Record<string, string> = {};
@@ -599,7 +655,11 @@ export async function bulkScheduleGroups(
   }
 
   const schedule = scheduleGroupFixtures(
-    fixtures.map((f) => ({ id: f.id, groupLabel: f.groupLabel, round: f.round })),
+    fixtures.map((f) => ({
+      id: f.id,
+      groupLabel: f.groupLabel,
+      round: f.round,
+    })),
     groupPitchIds,
     startAt,
     matchMinutes,
@@ -627,8 +687,10 @@ export async function bulkScheduleKnockouts(
   const matchMinutes = toIntOrNull(formData.get("matchMinutes")) ?? 0;
   const gapMinutes = toIntOrNull(formData.get("gapMinutes")) ?? 0;
   const startAtRaw = String(formData.get("startAt") ?? "").trim();
-  if (matchMinutes <= 0) return { error: "Match length must be a positive number of minutes." };
-  if (gapMinutes < 0) return { error: "Gap between matches can't be negative." };
+  if (matchMinutes <= 0)
+    return { error: "Match length must be a positive number of minutes." };
+  if (gapMinutes < 0)
+    return { error: "Gap between matches can't be negative." };
   if (!startAtRaw) return { error: "Choose a start time for knockout games." };
   const startAt = new Date(startAtRaw);
 
@@ -642,33 +704,53 @@ export async function bulkScheduleKnockouts(
   // default. Re-running this once Shield exists needs to slot Shield in
   // on its own, without recomputing times for Championship/Plate matches
   // that may already have been played.
-  const selectedCompetitionIds = new Set(formData.getAll("competitionIds").map(String).filter(Boolean));
+  const selectedCompetitionIds = new Set(
+    formData.getAll("competitionIds").map(String).filter(Boolean),
+  );
   if (selectedCompetitionIds.size === 0) {
     return { error: "Select at least one competition to schedule." };
   }
 
   const fixtures = await getFixtures(tournamentId);
   const knockoutFixtures = fixtures.filter(
-    (f) => f.isKnockout && f.competitionId != null && selectedCompetitionIds.has(f.competitionId),
+    (f) =>
+      f.isKnockout &&
+      f.competitionId != null &&
+      selectedCompetitionIds.has(f.competitionId),
   );
   if (knockoutFixtures.length === 0) {
-    return { error: "No knockout fixtures to schedule yet for the selected competition(s)." };
+    return {
+      error:
+        "No knockout fixtures to schedule yet for the selected competition(s).",
+    };
   }
 
   // Order competitions by the "order" field each was submitted with —
   // competitions with no explicit order (or a feeder-fed one like Shield
   // that hasn't generated yet, so has no fixtures at all here) just sort
   // after everything else, by competitionId for a stable tie-break.
-  const competitionIds = [...new Set(knockoutFixtures.map((f) => f.competitionId).filter((id): id is string => id != null))];
+  const competitionIds = [
+    ...new Set(
+      knockoutFixtures
+        .map((f) => f.competitionId)
+        .filter((id): id is string => id != null),
+    ),
+  ];
   const competitionOrder = [...competitionIds].sort((a, b) => {
-    const orderA = toIntOrNull(formData.get(`order_${a}`)) ?? Number.MAX_SAFE_INTEGER;
-    const orderB = toIntOrNull(formData.get(`order_${b}`)) ?? Number.MAX_SAFE_INTEGER;
+    const orderA =
+      toIntOrNull(formData.get(`order_${a}`)) ?? Number.MAX_SAFE_INTEGER;
+    const orderB =
+      toIntOrNull(formData.get(`order_${b}`)) ?? Number.MAX_SAFE_INTEGER;
     if (orderA !== orderB) return orderA - orderB;
     return a.localeCompare(b);
   });
 
   const schedule = scheduleKnockoutFixtures(
-    knockoutFixtures.map((f) => ({ id: f.id, competitionId: f.competitionId, bracketMatchId: f.bracketMatchId })),
+    knockoutFixtures.map((f) => ({
+      id: f.id,
+      competitionId: f.competitionId,
+      bracketMatchId: f.bracketMatchId,
+    })),
     competitionOrder,
     pitchIds,
     startAt,
@@ -701,7 +783,11 @@ export async function postNotice(
   } = await supabase.auth.getUser();
   const { error } = await supabase
     .from("notices")
-    .insert({ tournament_id: tournamentId, message, created_by: user?.id ?? null });
+    .insert({
+      tournament_id: tournamentId,
+      message,
+      created_by: user?.id ?? null,
+    });
   if (error) {
     return { error: error.message };
   }
@@ -729,4 +815,74 @@ export async function deleteNotice(
   const supabase = await createClient();
   await supabase.from("notices").delete().eq("id", noticeId);
   redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+}
+
+// Presentation settings stay in the existing tournament settings object.
+// Both the organisation gate and the RLS-scoped update must authorize the write.
+export async function saveTournamentBranding(
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  _previous: { error: string | null; saved: boolean },
+  formData: FormData,
+): Promise<{ error: string | null; saved: boolean }> {
+  if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug))) {
+    return {
+      error: "You do not have permission to edit this tournament.",
+      saved: false,
+    };
+  }
+  const { safeImageUrl } = await import("@/lib/branding");
+  const primaryColor = String(formData.get("primaryColor") ?? "");
+  const cover = String(formData.get("coverImageUrl") ?? "").trim();
+  const logo = String(formData.get("logoUrl") ?? "").trim();
+  if (
+    !/^#[\da-fA-F]{6}$/.test(primaryColor) ||
+    (cover && !safeImageUrl(cover)) ||
+    (logo && !safeImageUrl(logo))
+  ) {
+    return {
+      error: "Choose a valid colour and use HTTPS image URLs.",
+      saved: false,
+    };
+  }
+  const supabase = await createClient();
+  const { data, error: readError } = await supabase
+    .from("tournaments")
+    .select("settings")
+    .eq("id", tournamentId)
+    .single();
+  if (readError || !data)
+    return {
+      error: "Could not load this tournament’s settings. Please try again.",
+      saved: false,
+    };
+  const settings =
+    data.settings &&
+    typeof data.settings === "object" &&
+    !Array.isArray(data.settings)
+      ? data.settings
+      : {};
+  const { error } = await supabase
+    .from("tournaments")
+    .update({
+      settings: {
+        ...settings,
+        branding: { primaryColor, coverImageUrl: cover, logoUrl: logo },
+      },
+    })
+    .eq("id", tournamentId)
+    .select("id")
+    .single();
+  if (error)
+    return {
+      error: "Could not save tournament branding. Please try again.",
+      saved: false,
+    };
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+  revalidatePath(`/tournaments/${orgSlug}/${tournamentSlug}`, "layout");
+  revalidatePath("/tournaments");
+  revalidatePath("/");
+  return { error: null, saved: true };
 }

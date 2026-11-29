@@ -2,7 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import { useActionState } from "react";
-import { createTournament, type CreateTournamentFormState } from "../../actions";
+import {
+  createTournament,
+  type CreateTournamentFormState,
+} from "../../actions";
 import type { TournamentTemplate } from "@/lib/tournaments";
 
 const initialState: CreateTournamentFormState = { error: null };
@@ -68,8 +71,11 @@ function applyDraft(form: HTMLFormElement, draft: Record<string, string>) {
     const el = form.elements.namedItem(name) as HTMLInputElement | null;
     if (el && draft[name]) el.value = draft[name];
   }
-  const isPublicEl = form.elements.namedItem("isPublic") as HTMLInputElement | null;
-  if (isPublicEl && draft.isPublic !== undefined) isPublicEl.checked = draft.isPublic === "on";
+  const isPublicEl = form.elements.namedItem(
+    "isPublic",
+  ) as HTMLInputElement | null;
+  if (isPublicEl && draft.isPublic !== undefined)
+    isPublicEl.checked = draft.isPublic === "on";
 }
 
 export function NewTournamentForm({
@@ -80,7 +86,10 @@ export function NewTournamentForm({
   templates: TournamentTemplate[];
 }) {
   const boundAction = createTournament.bind(null, orgSlug);
-  const [state, formAction, pending] = useActionState(boundAction, initialState);
+  const [state, formAction, pending] = useActionState(
+    boundAction,
+    initialState,
+  );
   const formRef = useRef<HTMLFormElement>(null);
 
   // Restore on every mount — covers a genuine fresh page load (nothing to
@@ -144,7 +153,9 @@ export function NewTournamentForm({
                 isPublic: template.isPublic ? "on" : "",
               });
               writeDraft(orgSlug, form);
-              (form.elements.namedItem("name") as HTMLInputElement | null)?.focus();
+              (
+                form.elements.namedItem("name") as HTMLInputElement | null
+              )?.focus();
             }}
           >
             <option value="">— start from scratch —</option>
@@ -155,9 +166,10 @@ export function NewTournamentForm({
             ))}
           </select>
           <span className="text-xs text-zinc-400">
-            Copies format, age category, venue, max teams, entry fee and public/private — not
-            dates or registration windows, which you&apos;ll want to set fresh. Give the new
-            tournament its own name below, e.g. &quot;Churches Cup 2027&quot;.
+            Copies format, age category, venue, max teams, entry fee and
+            public/private — not dates or registration windows, which
+            you&apos;ll want to set fresh. Give the new tournament its own name
+            below, e.g. &quot;Churches Cup 2027&quot;.
           </span>
         </label>
       )}
@@ -168,7 +180,12 @@ export function NewTournamentForm({
         </legend>
         <label className="flex flex-col gap-1 text-sm">
           Name
-          <input name="name" type="text" required className="rounded border border-zinc-300 px-3 py-2" />
+          <input
+            name="name"
+            type="text"
+            required
+            className="rounded border border-zinc-300 px-3 py-2"
+          />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Format
@@ -190,7 +207,12 @@ export function NewTournamentForm({
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Max teams
-          <input name="maxTeams" type="number" min={1} className="rounded border border-zinc-300 px-3 py-2" />
+          <input
+            name="maxTeams"
+            type="number"
+            min={1}
+            className="rounded border border-zinc-300 px-3 py-2"
+          />
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input name="isPublic" type="checkbox" defaultChecked />
@@ -205,20 +227,36 @@ export function NewTournamentForm({
         <div className="flex gap-3">
           <label className="flex flex-1 flex-col gap-1 text-sm">
             Starts
-            <input name="startsAt" type="date" className="rounded border border-zinc-300 px-3 py-2" />
+            <input
+              name="startsAt"
+              type="date"
+              className="rounded border border-zinc-300 px-3 py-2"
+            />
           </label>
           <label className="flex flex-1 flex-col gap-1 text-sm">
             Ends
-            <input name="endsAt" type="date" className="rounded border border-zinc-300 px-3 py-2" />
+            <input
+              name="endsAt"
+              type="date"
+              className="rounded border border-zinc-300 px-3 py-2"
+            />
           </label>
         </div>
         <label className="flex flex-col gap-1 text-sm">
           Venue name
-          <input name="venueName" type="text" className="rounded border border-zinc-300 px-3 py-2" />
+          <input
+            name="venueName"
+            type="text"
+            className="rounded border border-zinc-300 px-3 py-2"
+          />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Venue address
-          <input name="venueAddress" type="text" className="rounded border border-zinc-300 px-3 py-2" />
+          <input
+            name="venueAddress"
+            type="text"
+            className="rounded border border-zinc-300 px-3 py-2"
+          />
         </label>
       </fieldset>
 
@@ -228,11 +266,21 @@ export function NewTournamentForm({
         </legend>
         <label className="flex flex-col gap-1 text-sm">
           Entry fee (£, leave blank or 0 for free)
-          <input name="entryFee" type="number" min={0} step="0.01" className="rounded border border-zinc-300 px-3 py-2" />
+          <input
+            name="entryFee"
+            type="number"
+            min={0}
+            step="0.01"
+            className="rounded border border-zinc-300 px-3 py-2"
+          />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Registration closes
-          <input name="registrationClosesAt" type="datetime-local" className="rounded border border-zinc-300 px-3 py-2" />
+          <input
+            name="registrationClosesAt"
+            type="datetime-local"
+            className="rounded border border-zinc-300 px-3 py-2"
+          />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Website registration opens
@@ -250,12 +298,17 @@ export function NewTournamentForm({
             className="rounded border border-zinc-300 px-3 py-2"
           />
           <span className="text-xs text-zinc-400">
-            Leave both blank for registration to open immediately once you publish.
+            Leave both blank for registration to open immediately once you
+            publish.
           </span>
         </label>
       </fieldset>
 
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && (
+        <p role="alert" className="text-sm text-red-600">
+          {state.error}
+        </p>
+      )}
       <div className="flex items-center gap-3">
         <button
           type="submit"

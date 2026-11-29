@@ -3,41 +3,83 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0d1c36" />
     <title>Offline — Ambassadors Tournaments</title>
     <style>
+      * {
+        box-sizing: border-box;
+      }
       body {
         margin: 0;
-        min-height: 100vh;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 0.75rem;
-        padding: 2rem;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: #f3f5f9;
+        color: #14213b;
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+      }
+      .card {
+        max-width: 440px;
+        width: 100%;
+        background: white;
+        border: 1px solid #e1e6ef;
+        border-radius: 22px;
+        padding: 40px 30px;
         text-align: center;
-        font-family: system-ui, sans-serif;
-        background: #274296;
-        color: #fff;
+      }
+      img {
+        height: 70px;
+        width: auto;
+        object-fit: contain;
+        margin-bottom: 20px;
+      }
+      .brand {
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        font-weight: 750;
+        color: #274296;
+      }
+      h1 {
+        font-size: 28px;
+        letter-spacing: -0.04em;
+        line-height: 1.2;
+        margin: 18px 0 14px;
       }
       p {
-        max-width: 24rem;
-        opacity: 0.85;
+        color: #5c687d;
+        font-size: 14px;
         margin: 0;
       }
       button {
-        margin-top: 0.5rem;
-        padding: 0.5rem 1.25rem;
-        border-radius: 999px;
-        border: 1px solid #fff;
-        background: transparent;
-        color: #fff;
-        font-size: 0.875rem;
+        margin-top: 24px;
+        min-height: 46px;
+        border: 0;
+        border-radius: 10px;
+        background: #274296;
+        color: white;
+        padding: 12px 26px;
+        font: 650 14px system-ui;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 3px solid #4e75e8;
+        outline-offset: 4px;
       }
     </style>
   </head>
   <body>
-    <h1>You're offline</h1>
-    <p>This page needs a connection to load fixtures, results and registrations. Reconnect and try again.</p>
-    <button onclick="location.reload()">Retry</button>
+    <main class="card">
+      <img src="/brand/ambassadors-crest.png" alt="Ambassadors Football" />
+      <div class="brand">AMBASSADORS TOURNAMENTS</div>
+      <h1>A little break in play.</h1>
+      <p>
+        You’re offline. Reconnect to load the latest fixtures, results and
+        registrations.
+      </p>
+      <button onclick="location.reload()">Try again</button>
+    </main>
   </body>
 </html>

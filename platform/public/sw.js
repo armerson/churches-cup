@@ -15,10 +15,11 @@
 // Bumping CACHE_NAME is how a future change to the precached shell rolls
 // out — activate() deletes any cache whose name doesn't match the
 // current one.
-const CACHE_NAME = "ambassadors-tournaments-v1";
+const CACHE_NAME = "ambassadors-tournaments-v2";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
   OFFLINE_URL,
+  "/brand/ambassadors-crest.png",
   "/icon-192.png",
   "/icon-512.png",
   "/icon-maskable-512.png",

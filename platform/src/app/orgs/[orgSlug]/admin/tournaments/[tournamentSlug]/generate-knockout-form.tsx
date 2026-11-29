@@ -17,14 +17,24 @@ export function GenerateKnockoutForm({
   tournamentSlug: string;
   competitions: Competition[];
 }) {
-  const boundAction = generateKnockoutFixtures.bind(null, tournamentId, orgSlug, tournamentSlug);
-  const [state, formAction, pending] = useActionState(boundAction, initialState);
+  const boundAction = generateKnockoutFixtures.bind(
+    null,
+    tournamentId,
+    orgSlug,
+    tournamentSlug,
+  );
+  const [state, formAction, pending] = useActionState(
+    boundAction,
+    initialState,
+  );
 
   // Feeder-fed competitions (Shield taking another competition's round-1
   // losers) generate themselves automatically once that round is
   // confirmed — see lib/bracket.ts — so there's nothing for this manual
   // button to do for them.
-  const manuallyGeneratable = competitions.filter((c) => !c.feederCompetitionId);
+  const manuallyGeneratable = competitions.filter(
+    (c) => !c.feederCompetitionId,
+  );
 
   if (manuallyGeneratable.length === 0) {
     return (
@@ -40,7 +50,11 @@ export function GenerateKnockoutForm({
     <form action={formAction} className="flex items-end gap-2">
       <label className="flex flex-col gap-1 text-sm">
         Competition
-        <select name="competitionId" required className="rounded border border-zinc-300 px-2 py-1">
+        <select
+          name="competitionId"
+          required
+          className="rounded border border-zinc-300 px-2 py-1"
+        >
           {manuallyGeneratable.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -51,10 +65,18 @@ export function GenerateKnockoutForm({
           ))}
         </select>
       </label>
-      <button type="submit" disabled={pending} className="rounded bg-zinc-900 px-3 py-1 text-sm text-white">
+      <button
+        type="submit"
+        disabled={pending}
+        className="rounded bg-zinc-900 px-3 py-1 text-sm text-white"
+      >
         {pending ? "Generating…" : "Generate knockout bracket"}
       </button>
-      {state.error && <p className="text-xs text-red-600">{state.error}</p>}
+      {state.error && (
+        <p role="alert" className="text-xs text-red-600">
+          {state.error}
+        </p>
+      )}
     </form>
   );
 }

@@ -1,18 +1,19 @@
 import Link from "next/link";
+import { AuthLayout } from "@/components/auth-layout";
 import { SignInForm } from "./sign-in-form";
-
 export default function SignInPage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-4">
-      <h1 className="text-xl font-semibold">Sign in</h1>
+    <AuthLayout
+      title="Welcome back"
+      description="Sign in to your Ambassadors account."
+    >
       <SignInForm />
-      <Link href="/forgot-password" className="text-sm underline">Forgot password?</Link>
-      <p className="text-sm text-zinc-500">
-        No account?{" "}
-        <Link href="/sign-up" className="underline">
-          Sign up
-        </Link>
+      <Link href="/forgot-password" className="text-sm">
+        Forgot password?
+      </Link>
+      <p>
+        New to Ambassadors? <Link href="/sign-up">Create an account</Link>
       </p>
-    </main>
+    </AuthLayout>
   );
 }

@@ -1,0 +1,131 @@
+import type { ReactNode } from "react";
+import type { FixtureWithTeams } from "@/lib/fixtures";
+import { TeamCrest, StatusBadge } from "./ui";
+export function kickoffLabel(iso: string | null) {
+  return iso
+    ? new Date(iso).toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Europe/London",
+      })
+    : "Kick-off TBC";
+}
+function scorerSummary(names: string[]) {
+  const counts = new Map<string, number>();
+  for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
+  return [...counts]
+    .map(([n, count]) => (count > 1 ? `${n} (${count})` : n))
+    .join(", ");
+}
+export function MatchCard({
+  fixture: f,
+  mine = false,
+  controls,
+}: {
+  fixture: FixtureWithTeams;
+  mine?: boolean;
+  controls?: ReactNode;
+}) {
+  const s = f.score;
+  const hasScore = s?.score1 != null && s?.score2 != null;
+  const decided = s?.status === "confirmed";
+  let winner = 0;
+  if (decided && hasScore) {
+    if (s.score1 !== s.score2) winner = s.score1! > s.score2! ? 1 : 2;
+    else if (
+      s.penScore1 != null &&
+      s.penScore2 != null &&
+      s.penScore1 !== s.penScore2
+    )
+      winner = s.penScore1 > s.penScore2 ? 1 : 2;
+  }
+  const pens = s?.penScore1 != null && s?.penScore2 != null;
+  return (
+    <article
+      className={`match-card ${mine ? "mine" : ""}`}
+      aria-label={`${f.team1Name} versus ${f.team2Name}`}
+    >
+      <div className="match-meta">
+        <span>
+          {f.groupLabel
+            ? `Group ${f.groupLabel}`
+            : f.round || f.competitionName}
+          {mine ? " · Your team" : ""}
+        </span>
+        <span>{f.pitchName || kickoffLabel(f.scheduledAt)}</span>
+      </div>
+      <div className="match-scoreboard">
+        <div className={`match-team ${winner === 1 ? "winner" : ""}`}>
+          <TeamCrest name={f.team1Name} />
+          <span className="match-team-name">{f.team1Name}</span>
+          <strong className="bracket-team-score">
+            {hasScore ? s!.score1 : "–"}
+          </strong>
+        </div>
+        <div className="match-score">
+          <strong className={hasScore ? "" : "score-awaiting"}>
+            {hasScore ? `${s!.score1} – ${s!.score2}` : "VS"}
+          </strong>
+          <small>
+            {decided
+              ? "Full time"
+              : s?.status === "pending"
+                ? "Provisional"
+                : s?.status === "disputed"
+                  ? "Disputed"
+                  : f.team1RegistrationId && f.team2RegistrationId
+                    ? f.scheduledAt
+                      ? "Scheduled"
+                      : "Kick-off TBC"
+                    : "Awaiting teams"}
+          </small>
+          {pens && (
+            <small>
+              {s!.penScore1}–{s!.penScore2} pens
+            </small>
+          )}
+        </div>
+        <div className={`match-team ${winner === 2 ? "winner" : ""}`}>
+          <TeamCrest name={f.team2Name} />
+          <span className="match-team-name">{f.team2Name}</span>
+          <strong className="bracket-team-score">
+            {hasScore ? s!.score2 : "–"}
+          </strong>
+        </div>
+      </div>
+      {(f.pitchName ||
+        pens ||
+        s?.scorers1.length ||
+        s?.scorers2.length ||
+        s?.status === "disputed") && (
+        <div className="match-details stack !gap-2">
+          {f.pitchName && <span>{kickoffLabel(f.scheduledAt)}</span>}
+          {pens && (
+            <span>
+              Penalties: {s!.penScore1}–{s!.penScore2}
+            </span>
+          )}
+          {!!s?.scorers1.length && (
+            <p>
+              {f.team1Name}: {scorerSummary(s.scorers1)}
+            </p>
+          )}
+          {!!s?.scorers2.length && (
+            <p>
+              {f.team2Name}: {scorerSummary(s.scorers2)}
+            </p>
+          )}
+          {s?.status === "disputed" && (
+            <>
+              <StatusBadge status="disputed" />
+              {s.disputeNote && <p>{s.disputeNote}</p>}
+            </>
+          )}
+        </div>
+      )}
+      {controls}
+    </article>
+  );
+}
