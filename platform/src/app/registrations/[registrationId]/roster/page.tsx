@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
 import { Suspense } from "react";
 import { getRoster, getRegistrationContext } from "@/lib/rosters";
 import { PageHeading, Skeleton } from "@/components/ui";
@@ -18,6 +19,7 @@ export default function RosterPage({ params }: Props) {
 }
 
 async function RosterContent({ params }: Props) {
+  if (!(await getCurrentUser())) redirect("/sign-in");
   const { registrationId } = await params;
   const context = await getRegistrationContext(registrationId);
   if (!context) notFound();

@@ -276,8 +276,16 @@ async function FixturesContent({ params }: Props) {
       {!fixtures.length ? (
         <EmptyState
           icon="ball"
-          title="Getting ready for kick-off"
-          description="The organiser is preparing the fixtures. Once published, every match, result and table will appear here."
+          title={
+            tournament.suppressPublicResults
+              ? "Results are private"
+              : "Getting ready for kick-off"
+          }
+          description={
+            tournament.suppressPublicResults
+              ? "The organiser has chosen not to publish fixtures and results for this tournament."
+              : "The organiser is preparing the fixtures. Once published, every match, result and table will appear here."
+          }
         />
       ) : (
         <MatchCentreViews

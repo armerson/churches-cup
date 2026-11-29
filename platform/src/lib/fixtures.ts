@@ -55,65 +55,85 @@ export async function getFixtures(
   client?: SupabaseClient,
 ): Promise<FixtureWithTeams[]> {
   const supabase = client ?? (await createClient());
-  const { data, error } = await supabase
-    .from("fixtures")
-    .select(
-      `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at,
-       competition:competitions(name),
-       pitch:pitches(name, colour),
+  // Signed-out visitors only have SELECT on the public score columns.
+  // Explicit internal callers already carry their own trusted client.
+  const includePrivateFields =
+    client != null || !!(await supabase.auth.getUser()).data.user;
+  const publicFields =
+    `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at,
+       competition:competitions(name), pitch:pitches(name, colour),
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
-       scores(score1, score2, pen_score1, pen_score2, status, submitted_by, dispute_note, scorers1, scorers2)`,
-    )
+       scores(score1, score2, pen_score1, pen_score2, status, scorers1, scorers2)` as const;
+  const privateFields =
+    `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at,
+       competition:competitions(name), pitch:pitches(name, colour),
+       team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
+       team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
+       scores(score1, score2, pen_score1, pen_score2, status, submitted_by, dispute_note, scorers1, scorers2)` as const;
+  const { data, error } = await supabase
+    .from("fixtures")
+    .select(includePrivateFields ? privateFields : publicFields)
     .eq("tournament_id", tournamentId)
     .order("group_label", { ascending: true })
     .order("round", { ascending: true });
 
   if (error || !data) return [];
 
-  return data
-    .map((row) => {
-      const team1 = Array.isArray(row.team1) ? row.team1[0] : row.team1;
-      const team2 = Array.isArray(row.team2) ? row.team2[0] : row.team2;
-      const team1Info = Array.isArray(team1?.team) ? team1.team[0] : team1?.team;
-      const team2Info = Array.isArray(team2?.team) ? team2.team[0] : team2?.team;
-      const scoreRow = Array.isArray(row.scores) ? row.scores[0] : row.scores;
-      const competition = Array.isArray(row.competition) ? row.competition[0] : row.competition;
-      const pitch = Array.isArray(row.pitch) ? row.pitch[0] : row.pitch;
+  return data.map((row) => {
+    const team1 = Array.isArray(row.team1) ? row.team1[0] : row.team1;
+    const team2 = Array.isArray(row.team2) ? row.team2[0] : row.team2;
+    const team1Info = Array.isArray(team1?.team) ? team1.team[0] : team1?.team;
+    const team2Info = Array.isArray(team2?.team) ? team2.team[0] : team2?.team;
+    const scoreRow = Array.isArray(row.scores) ? row.scores[0] : row.scores;
+    const competition = Array.isArray(row.competition)
+      ? row.competition[0]
+      : row.competition;
+    const pitch = Array.isArray(row.pitch) ? row.pitch[0] : row.pitch;
 
-      return {
-        id: row.id,
-        competitionId: row.competition_id,
-        competitionName: competition?.name ?? "Knockout",
-        bracketMatchId: row.bracket_match_id,
-        round: row.round,
-        groupLabel: row.group_label,
-        pitchId: row.pitch_id,
-        pitchName: pitch?.name ?? null,
-        pitchColour: pitch?.colour ?? null,
-        scheduledAt: row.scheduled_at,
-        team1Name: team1Info?.name ?? "TBD",
-        team2Name: team2Info?.name ?? "TBD",
-        team1RegistrationId: team1?.id ?? null,
-        team2RegistrationId: team2?.id ?? null,
-        team1TeamId: team1?.team_id ?? null,
-        team2TeamId: team2?.team_id ?? null,
-        isKnockout: row.bracket_match_id != null,
-        score: scoreRow
-          ? {
-              score1: scoreRow.score1,
-              score2: scoreRow.score2,
-              penScore1: scoreRow.pen_score1,
-              penScore2: scoreRow.pen_score2,
-              status: scoreRow.status,
-              submittedBy: scoreRow.submitted_by,
-              disputeNote: scoreRow.dispute_note,
-              scorers1: Array.isArray(scoreRow.scorers1) ? scoreRow.scorers1 : [],
-              scorers2: Array.isArray(scoreRow.scorers2) ? scoreRow.scorers2 : [],
-            }
-          : null,
-      };
-    });
+    return {
+      id: row.id,
+      competitionId: row.competition_id,
+      competitionName: competition?.name ?? "Knockout",
+      bracketMatchId: row.bracket_match_id,
+      round: row.round,
+      groupLabel: row.group_label,
+      pitchId: row.pitch_id,
+      pitchName: pitch?.name ?? null,
+      pitchColour: pitch?.colour ?? null,
+      scheduledAt: row.scheduled_at,
+      team1Name: team1Info?.name ?? "TBD",
+      team2Name: team2Info?.name ?? "TBD",
+      team1RegistrationId: team1?.id ?? null,
+      team2RegistrationId: team2?.id ?? null,
+      team1TeamId: team1?.team_id ?? null,
+      team2TeamId: team2?.team_id ?? null,
+      isKnockout: row.bracket_match_id != null,
+      score: scoreRow
+        ? {
+            score1: scoreRow.score1,
+            score2: scoreRow.score2,
+            penScore1: scoreRow.pen_score1,
+            penScore2: scoreRow.pen_score2,
+            status: scoreRow.status,
+            submittedBy:
+              includePrivateFields &&
+              "submitted_by" in scoreRow &&
+              typeof scoreRow.submitted_by === "string"
+                ? scoreRow.submitted_by
+                : null,
+            disputeNote:
+              includePrivateFields &&
+              "dispute_note" in scoreRow &&
+              typeof scoreRow.dispute_note === "string"
+                ? scoreRow.dispute_note
+                : null,
+            scorers1: Array.isArray(scoreRow.scorers1) ? scoreRow.scorers1 : [],
+            scorers2: Array.isArray(scoreRow.scorers2) ? scoreRow.scorers2 : [],
+          }
+        : null,
+    };
+  });
 }
 
 export type StandingsRow = {
@@ -149,7 +169,8 @@ function headToHeadGoalDifference(
     const { score1, score2 } = f.score;
     if (score1 == null || score2 == null) continue;
     if (f.team1Name === teamA && f.team2Name === teamB) gd += score1 - score2;
-    else if (f.team1Name === teamB && f.team2Name === teamA) gd += score2 - score1;
+    else if (f.team1Name === teamB && f.team2Name === teamA)
+      gd += score2 - score1;
   }
   return gd;
 }
@@ -233,7 +254,8 @@ export function calculateStandings(
   // the day, same as it would be in the old app.
   return [...table.values()].sort((a, b) => {
     if (b.points !== a.points) return b.points - a.points;
-    if (b.goalDifference !== a.goalDifference) return b.goalDifference - a.goalDifference;
+    if (b.goalDifference !== a.goalDifference)
+      return b.goalDifference - a.goalDifference;
     if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
     const h2h = headToHeadGoalDifference(relevant, a.teamName, b.teamName);
     if (h2h !== 0) return -h2h;

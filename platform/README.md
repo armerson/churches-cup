@@ -93,3 +93,9 @@ Knockout generation and progression also require the backend service-role
 grants in `supabase/migrations/20261128202507_knockout_server_grants.sql`.
 This migration leaves browser roles unable to write `bracket_stages`; only
 the existing server-side generation, progression and cleanup paths use it.
+
+## Public tournament browsing
+
+Apply `supabase/migrations/20261129075449_public_tournament_browsing.sql` to enable signed-out discovery and match-centre reads. This grants SELECT on the named public columns only, with RLS still enabled. Anonymous visitors see public tournaments in registration-open, in-progress or completed status, confirmed entrant team names and confirmed scores. Existing suppression rules hide protected fixtures/results. Private events, drafts, archived events, contacts, rosters, payments, user identifiers and internal dispute notes are not exposed. Signed-in manager and organiser access is unchanged.
+
+A tournament must be published from its organiser workspace before it appears in public discovery. The permission migration does not publish or alter tournament records. Verified against a fresh local database with explicit anonymous and authenticated roles, including successful public joins/counts, rejected private-column reads and writes, and retained organiser/manager access.

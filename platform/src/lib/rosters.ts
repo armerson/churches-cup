@@ -1,11 +1,17 @@
 import "server-only";
 import { createClient } from "./supabase/server";
 
-export type RosterPlayer = { id: string; playerName: string; shirtNumber: number | null };
+export type RosterPlayer = {
+  id: string;
+  playerName: string;
+  shirtNumber: number | null;
+};
 
 // Not cached — same reason as lib/teams.ts (reads the session cookie via
 // RLS-respecting queries), must sit behind Suspense.
-export async function getRoster(registrationId: string): Promise<RosterPlayer[]> {
+export async function getRoster(
+  registrationId: string,
+): Promise<RosterPlayer[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("rosters")
@@ -30,6 +36,10 @@ export async function getRostersByRegistrationIds(
 ): Promise<Record<string, RosterPlayer[]>> {
   if (registrationIds.length === 0) return {};
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return {};
   const { data } = await supabase
     .from("rosters")
     .select("id, registration_id, player_name, shirt_number")
@@ -39,7 +49,11 @@ export async function getRostersByRegistrationIds(
   const byRegistration: Record<string, RosterPlayer[]> = {};
   for (const r of data ?? []) {
     const list = (byRegistration[r.registration_id] ??= []);
-    list.push({ id: r.id, playerName: r.player_name, shirtNumber: r.shirt_number });
+    list.push({
+      id: r.id,
+      playerName: r.player_name,
+      shirtNumber: r.shirt_number,
+    });
   }
   return byRegistration;
 }
@@ -68,8 +82,14 @@ export async function getRegistrationContext(
   if (!data) return null;
 
   const team = Array.isArray(data.teams) ? data.teams[0] : data.teams;
-  const tournament = Array.isArray(data.tournaments) ? data.tournaments[0] : data.tournaments;
-  const org = tournament ? (Array.isArray(tournament.organisations) ? tournament.organisations[0] : tournament.organisations) : null;
+  const tournament = Array.isArray(data.tournaments)
+    ? data.tournaments[0]
+    : data.tournaments;
+  const org = tournament
+    ? Array.isArray(tournament.organisations)
+      ? tournament.organisations[0]
+      : tournament.organisations
+    : null;
   if (!team || !tournament || !org) return null;
 
   return {
@@ -120,7 +140,12 @@ export async function getMyRegistrationsForTournament(
 
   return (data ?? []).map((r) => {
     const team = Array.isArray(r.teams) ? r.teams[0] : r.teams;
-    return { id: r.id, teamId: r.team_id, teamName: team?.name ?? "", status: r.status };
+    return {
+      id: r.id,
+      teamId: r.team_id,
+      teamName: team?.name ?? "",
+      status: r.status,
+    };
   });
 }
 
@@ -143,7 +168,9 @@ export type MyTournamentRegistration = {
 // getMyTeams(); kept separate rather than shared because this additionally
 // needs each registration's own id and status, which getMyTeams() has no
 // reason to carry.
-export async function getMyRegistrations(): Promise<MyTournamentRegistration[]> {
+export async function getMyRegistrations(): Promise<
+  MyTournamentRegistration[]
+> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -172,7 +199,9 @@ export async function getMyRegistrations(): Promise<MyTournamentRegistration[]> 
 
   return (data ?? []).flatMap((r) => {
     const team = Array.isArray(r.teams) ? r.teams[0] : r.teams;
-    const tournament = Array.isArray(r.tournaments) ? r.tournaments[0] : r.tournaments;
+    const tournament = Array.isArray(r.tournaments)
+      ? r.tournaments[0]
+      : r.tournaments;
     const org = tournament
       ? Array.isArray(tournament.organisations)
         ? tournament.organisations[0]
