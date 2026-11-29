@@ -40,6 +40,13 @@ export function GenerateFixturesForm({
         Groups
         <input name="groupCount" type="number" min={1} defaultValue={1} className="w-16 rounded border border-zinc-300 px-2 py-1" />
       </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Legs
+        <select name="legs" defaultValue="1" className="rounded border border-zinc-300 px-2 py-1">
+          <option value="1">Once (single round-robin)</option>
+          <option value="2">Home &amp; away (double round-robin)</option>
+        </select>
+      </label>
       <button type="submit" disabled={pending} className="rounded bg-zinc-900 px-3 py-1 text-sm text-white">
         {pending ? "Generating…" : "Generate round-robin fixtures"}
       </button>

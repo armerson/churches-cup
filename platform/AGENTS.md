@@ -225,6 +225,55 @@ time — see "Never attempt the whole brief in one slice" below):
   so "app-exclusive" needs its own thought-through definition before
   wiring a UI to it).
 
+# League tournaments (multi-matchday, with an optional end-of-season playoff)
+
+A "league" — teams playing each other over many weeks rather than one
+tournament day, ending with an optional top-N knockout playoff — turned
+out to need remarkably little new machinery, because it's the same
+group-stage-feeds-a-knockout shape Championship/Plate already use; a
+league is just a tournament with ONE round-robin group (`groupCount: 1`
+in `generateGroupFixtures`) and no knockout feeder of its own. What's
+genuinely new:
+
+- **Home & away (double round-robin)**: `generateRoundRobinFixtures` in
+  `lib/scheduling.ts` takes a `legs` parameter (1 or 2). Leg 2 is the
+  same pairings with sides reversed, numbered to continue straight on
+  from leg 1's rounds (`totalRoundsLeg1 + roundNumber`) rather than
+  restarting at 1, so `trailingRoundNumber()`-based ordering (used by
+  the scheduler and `allGroupsComplete()`) keeps leg 2 strictly after
+  every leg-1 round rather than interleaving them. Exposed in
+  `GenerateFixturesForm` as a "Legs" selector.
+- **Fixed a real bug this surfaced**: `allGroupsComplete()` used to
+  assume a single round-robin leg by comparing `played` directly to
+  `rows.length - 1`. For a two-leg league this would have falsely
+  reported the league "complete" (and auto-generated the end-of-season
+  playoff bracket) the moment leg 1 alone finished. Rewritten to compare
+  each team's confirmed `played` count against how many group fixtures
+  were actually *generated* for that team — legs-agnostic, and verified
+  with a standalone script against the real `brackets-manager` library
+  confirming it returns `false` after only leg 1 is confirmed and `true`
+  only once both legs are, while leaving the existing single-leg
+  Churches Cup behaviour unchanged.
+- **Weekly scheduling**: `scheduleLeagueFixtures` in `lib/scheduling.ts`
+  spreads a round-robin competition's rounds one per calendar matchday
+  (not packed into one day like `scheduleGroupFixtures`), packing each
+  round's own fixtures across a pitch pool the same way
+  `scheduleKnockoutFixtures` rotates pitches. Exposed as
+  `bulkScheduleLeague` / `ScheduleLeagueForm` — pick pitches, a first
+  matchday kickoff, and days between matchdays. Verified with the same
+  standalone script: round-by-round matchdays land exactly N days apart,
+  and no round gets split across two different days.
+- **The end-of-league playoff needed NO new code at all** — add a second
+  competition with `advance_from_position_start`/`advance_from_position_end`
+  set (e.g. 1–4 for "top 4 make the playoffs") and
+  `maybeAutoGenerateGroupFedCompetitions` (already built for
+  Championship/Plate) generates it automatically the moment
+  `allGroupsComplete()` — now legs-aware — says the league's done. This
+  is the same reuse this project has leaned on throughout: the group→
+  knockout auto-generation doesn't know or care whether the group stage
+  it's feeding from is "a Churches Cup group" or "a whole season's
+  league table."
+
 # Security model — read this before touching auth or payments
 
 **Row Level Security is the real authorization boundary. Anything in the

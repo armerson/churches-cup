@@ -7,6 +7,7 @@ import {
   splitIntoGroups,
   generateRoundRobinFixtures,
   scheduleGroupFixtures,
+  scheduleLeagueFixtures,
   scheduleKnockoutFixtures,
 } from "@/lib/scheduling";
 import { persistGeneratedBracket } from "@/lib/bracket";
@@ -379,6 +380,7 @@ export async function generateGroupFixtures(
   const competitionId = String(formData.get("competitionId") ?? "");
   const groupCountRaw = String(formData.get("groupCount") ?? "1");
   const groupCount = Math.max(1, Number.parseInt(groupCountRaw, 10) || 1);
+  const legs = formData.get("legs") === "2" ? 2 : 1;
 
   if (!competitionId) {
     return { error: "Choose a competition first." };
@@ -409,7 +411,7 @@ export async function generateGroupFixtures(
   const allFixtures = (
     await Promise.all(
       groups.map((group, i) =>
-        generateRoundRobinFixtures(GROUP_LETTERS[i] ?? String(i + 1), group),
+        generateRoundRobinFixtures(GROUP_LETTERS[i] ?? String(i + 1), group, legs),
       ),
     )
   ).flat();
@@ -602,6 +604,58 @@ export async function bulkScheduleGroups(
     fixtures.map((f) => ({ id: f.id, groupLabel: f.groupLabel, round: f.round })),
     groupPitchIds,
     startAt,
+    matchMinutes,
+    gapMinutes,
+  );
+
+  const supabase = await createClient();
+  const error = await applySchedule(supabase, schedule);
+  if (error) return { error };
+
+  redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+}
+
+// A league's own bulk scheduler: unlike bulkScheduleGroups above (which
+// packs every group fixture into one tournament day), this spreads a
+// round-robin competition's rounds one per calendar matchday — a league
+// runs over weeks or months, not a single day. Operates on every group
+// fixture in the tournament, same scope as bulkScheduleGroups, since a
+// league tournament typically has exactly one such competition.
+export async function bulkScheduleLeague(
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  _prevState: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug))) {
+    return { error: "Not authorised." };
+  }
+
+  const matchMinutes = toIntOrNull(formData.get("matchMinutes")) ?? 0;
+  const gapMinutes = toIntOrNull(formData.get("gapMinutes")) ?? 0;
+  const matchdayIntervalDays = toIntOrNull(formData.get("matchdayIntervalDays")) ?? 7;
+  const startAtRaw = String(formData.get("startAt") ?? "").trim();
+  if (matchMinutes <= 0) return { error: "Match length must be a positive number of minutes." };
+  if (gapMinutes < 0) return { error: "Gap between matches can't be negative." };
+  if (matchdayIntervalDays <= 0) return { error: "Days between matchdays must be positive." };
+  if (!startAtRaw) return { error: "Choose the first matchday's kickoff time." };
+  const startAt = new Date(startAtRaw);
+
+  const pitchIds = formData.getAll("pitchIds").map(String).filter(Boolean);
+  if (pitchIds.length === 0) return { error: "Choose at least one pitch." };
+
+  const fixtures = await getFixtures(tournamentId);
+  const groupFixtures = fixtures.filter((f) => f.groupLabel != null);
+  if (groupFixtures.length === 0) {
+    return { error: "No league fixtures to schedule yet — generate them first." };
+  }
+
+  const schedule = scheduleLeagueFixtures(
+    groupFixtures.map((f) => ({ id: f.id, round: f.round })),
+    pitchIds,
+    startAt,
+    matchdayIntervalDays,
     matchMinutes,
     gapMinutes,
   );

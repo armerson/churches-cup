@@ -13,17 +13,45 @@ export function calculateStandingsByGroup(fixtures: FixtureWithTeams[]): GroupSt
   }));
 }
 
-// True once every group's round-robin is fully played: every team in a
-// group has a `played` count equal to (group size - 1). Used to gate
-// group-position-based seeding (Championship/Plate/Shield's direct
-// portion) — generating from a position before every group has actually
-// reached it would seed from a still-moving table.
+// True once every group's round-robin is fully played. Compares each
+// team's confirmed `played` count against how many group fixtures were
+// actually GENERATED for that team in that group, rather than assuming
+// "group size - 1" (a single round-robin leg) — a league competition
+// can run a double round-robin (see generateRoundRobinFixtures's `legs`
+// parameter), where each team has twice that many fixtures, and
+// hardcoding the single-leg assumption here would have triggered
+// position-based seeding (Championship/Plate/Shield's direct portion,
+// or a league's own end-of-season playoff) after only the first leg
+// finished, not the whole season. Used to gate that seeding —
+// generating from a position before every group has actually reached it
+// would seed from a still-moving table.
 export function allGroupsComplete(fixtures: FixtureWithTeams[]): boolean {
-  const byGroup = calculateStandingsByGroup(fixtures);
-  if (byGroup.length === 0) return false;
-  return byGroup.every(
-    ({ rows }) => rows.length >= 2 && rows.every((r) => r.played === rows.length - 1),
-  );
+  const groupLabels = [
+    ...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null)),
+  ];
+  if (groupLabels.length === 0) return false;
+
+  return groupLabels.every((groupLabel) => {
+    const groupFixtures = fixtures.filter((f) => f.groupLabel === groupLabel);
+    const expectedByRegistration = new Map<string, number>();
+    for (const f of groupFixtures) {
+      if (f.team1RegistrationId) {
+        expectedByRegistration.set(f.team1RegistrationId, (expectedByRegistration.get(f.team1RegistrationId) ?? 0) + 1);
+      }
+      if (f.team2RegistrationId) {
+        expectedByRegistration.set(f.team2RegistrationId, (expectedByRegistration.get(f.team2RegistrationId) ?? 0) + 1);
+      }
+    }
+    if (expectedByRegistration.size < 2) return false;
+
+    const rows = calculateStandings(fixtures, groupLabel);
+    const playedByRegistration = new Map(
+      rows.filter((r) => r.registrationId).map((r) => [r.registrationId!, r.played]),
+    );
+    return [...expectedByRegistration.entries()].every(
+      ([registrationId, expected]) => (playedByRegistration.get(registrationId) ?? 0) === expected,
+    );
+  });
 }
 
 export type GroupProgress = {

@@ -14,6 +14,7 @@ import { GenerateFixturesForm } from "./generate-fixtures-form";
 import { GenerateKnockoutForm } from "./generate-knockout-form";
 import { PreviewSetupForm } from "./preview-setup-form";
 import { ScheduleGroupsForm } from "./schedule-groups-form";
+import { ScheduleLeagueForm } from "./schedule-league-form";
 import { ScheduleKnockoutsForm } from "./schedule-knockouts-form";
 
 type Props = { params: Promise<{ orgSlug: string; tournamentSlug: string }> };
@@ -210,6 +211,13 @@ async function AdminContent({ params }: Props) {
           orgSlug={orgSlug}
           tournamentSlug={tournamentSlug}
           groupLabels={groupLabels}
+          pitches={tournament.pitches}
+        />
+        <ScheduleLeagueForm
+          tournamentId={tournament.id}
+          orgSlug={orgSlug}
+          tournamentSlug={tournamentSlug}
+          hasLeagueFixtures={groupLabels.length > 0}
           pitches={tournament.pitches}
         />
         <ScheduleKnockoutsForm

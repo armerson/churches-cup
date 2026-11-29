@@ -20,17 +20,20 @@ export function splitIntoGroups<T>(items: T[], groupCount: number): T[][] {
   return groups;
 }
 
-// Generates a complete round-robin schedule for one group of teams.
-// brackets-manager only works with integer participant ids; it assigns
-// them 0..N-1 strictly in the order the seeding array is given (verified
-// against the real library, not assumed — see the commit message), so
-// registrationIds[i] is always participant id i. Every match in a
-// round-robin stage is immediately known at creation (no dependency on
-// another match's result, unlike a knockout bracket), so this can write
-// real, playable fixtures straight away.
+// Generates a complete round-robin schedule for one group of teams, one
+// leg (every pair plays once) or two (a "league" running both a home
+// and an away fixture — see `legs` below). brackets-manager only works
+// with integer participant ids; it assigns them 0..N-1 strictly in the
+// order the seeding array is given (verified against the real library,
+// not assumed — see the commit message), so registrationIds[i] is
+// always participant id i. Every match in a round-robin stage is
+// immediately known at creation (no dependency on another match's
+// result, unlike a knockout bracket), so this can write real, playable
+// fixtures straight away.
 export async function generateRoundRobinFixtures(
   groupLabel: string,
   registrationIds: string[],
+  legs: 1 | 2 = 1,
 ): Promise<GeneratedFixture[]> {
   if (registrationIds.length < 2) return [];
 
@@ -48,7 +51,7 @@ export async function generateRoundRobinFixtures(
   const matches = (await storage.select("match")) as Match[] | null;
   if (!matches) return [];
 
-  return matches
+  const leg1 = matches
     .filter((m) => m.opponent1?.id != null && m.opponent2?.id != null)
     .map((m) => ({
       groupLabel,
@@ -56,11 +59,30 @@ export async function generateRoundRobinFixtures(
       team1RegistrationId: registrationIds[m.opponent1!.id as number],
       team2RegistrationId: registrationIds[m.opponent2!.id as number],
     }));
+
+  if (legs === 1 || leg1.length === 0) return leg1;
+
+  // The second leg is the same pairings with sides reversed (an away
+  // fixture for whoever was "home" in leg 1), numbered to continue
+  // straight on from leg 1's rounds rather than restarting at 1 —
+  // trailingRoundNumber() (used by both scheduleGroupFixtures and
+  // scheduleLeagueFixtures below) sorts fixtures by this trailing
+  // number, so leg 2 needs to sort strictly after every leg-1 round,
+  // never interleaved with it.
+  const totalRoundsLeg1 = Math.max(...leg1.map((f) => trailingRoundNumber(f.round)));
+  const leg2 = leg1.map((f) => ({
+    groupLabel,
+    round: `group-round-${totalRoundsLeg1 + trailingRoundNumber(f.round)}`,
+    team1RegistrationId: f.team2RegistrationId,
+    team2RegistrationId: f.team1RegistrationId,
+  }));
+
+  return [...leg1, ...leg2];
 }
 
 export type ScheduledFixture = { id: string; pitchId: string; scheduledAt: string };
 
-function trailingRoundNumber(round: string | null): number {
+export function trailingRoundNumber(round: string | null): number {
   if (!round) return 0;
   const m = round.match(/(\d+)$/);
   return m ? Number.parseInt(m[1], 10) : 0;
@@ -100,6 +122,51 @@ export function scheduleGroupFixtures(
       result.push({ id: f.id, pitchId, scheduledAt: new Date(startAt.getTime() + i * slotMs).toISOString() });
     });
   }
+  return result;
+}
+
+// Spreads a league's round-robin fixtures one ROUND per calendar
+// matchday, rather than packing every fixture into one day/pitch like
+// scheduleGroupFixtures above does — built for a season running over
+// many weeks, not a single tournament day. Each round's own fixtures
+// are packed across the given pitch pool at fixed match/gap spacing,
+// the same round-robin-across-pitches approach scheduleKnockoutFixtures
+// uses; trailingRoundNumber() orders rounds, so (per
+// generateRoundRobinFixtures) a two-leg league's leg 2 lands on later
+// matchdays than every leg-1 round, not interleaved with them.
+export function scheduleLeagueFixtures(
+  fixtures: { id: string; round: string | null }[],
+  pitchIds: string[],
+  firstMatchdayAt: Date,
+  matchdayIntervalDays: number,
+  matchMinutes: number,
+  gapMinutes: number,
+): ScheduledFixture[] {
+  if (pitchIds.length === 0) return [];
+  const slotMs = (matchMinutes + gapMinutes) * 60_000;
+  const dayMs = matchdayIntervalDays * 24 * 60 * 60_000;
+
+  const byRound = new Map<number, typeof fixtures>();
+  for (const f of fixtures) {
+    const n = trailingRoundNumber(f.round);
+    if (!byRound.has(n)) byRound.set(n, []);
+    byRound.get(n)!.push(f);
+  }
+  const roundNumbers = [...byRound.keys()].sort((a, b) => a - b);
+
+  const result: ScheduledFixture[] = [];
+  roundNumbers.forEach((roundNumber, matchdayIndex) => {
+    const matchdayStart = new Date(firstMatchdayAt.getTime() + matchdayIndex * dayMs);
+    byRound.get(roundNumber)!.forEach((f, i) => {
+      const pitchId = pitchIds[i % pitchIds.length];
+      const slotIndex = Math.floor(i / pitchIds.length);
+      result.push({
+        id: f.id,
+        pitchId,
+        scheduledAt: new Date(matchdayStart.getTime() + slotIndex * slotMs).toISOString(),
+      });
+    });
+  });
   return result;
 }
 
