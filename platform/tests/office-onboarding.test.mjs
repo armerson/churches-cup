@@ -22,6 +22,7 @@ test('a failed onboarding explains the real Stripe cause instead of blaming the 
   [{type:'StripeInvalidRequestError',message:"You can only create new accounts if you've signed up for Connect, which you can learn how to do at https://stripe.com/docs/connect."},/Connect isn’t switched on/],
   [{type:'StripeInvalidRequestError',message:'Please review the responsibilities of managing losses for connected accounts at https://dashboard.stripe.com/settings/connect/platform-profile.'},/Platform profile/],
   [{type:'StripeAuthenticationError',message:'Invalid API Key provided'},/STRIPE_SECRET_KEY/],
+  [{message:'STRIPE_SECRET_KEY is not set in this deployment.'},/STRIPE_SECRET_KEY in the deployment settings/],
   [{type:'StripeInvalidRequestError',message:'Something unexpected'},/Stripe could not start onboarding: Something unexpected/],
  ];
  for(const [err,expected] of cases){const {api,calls}=setup({createError:err});const r=await api.getStripeOnboardingUrl('czechia');assert.match(r.error,expected);assert.equal(r.url,null);assert.equal(calls.links.length,0);}

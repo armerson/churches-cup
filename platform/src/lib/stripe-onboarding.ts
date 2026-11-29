@@ -13,7 +13,7 @@ import { getOrgIdBySlug } from "./tournaments";
 export function onboardingErrorMessage(err: unknown): string {
   const e = (err ?? {}) as { type?: string; message?: string };
   const message = typeof e.message === "string" ? e.message : "";
-  if (e.type === "StripeAuthenticationError")
+  if (e.type === "StripeAuthenticationError" || /STRIPE_SECRET_KEY is not set|Neither apiKey nor config\.authenticator/i.test(message))
     return "The platform’s Stripe secret key is missing or invalid. Check STRIPE_SECRET_KEY in the deployment settings.";
   if (/signed up for Connect/i.test(message))
     return "Stripe Connect isn’t switched on for the platform’s Stripe account yet. In the Stripe Dashboard, open Connect and finish signing up, then try again.";
