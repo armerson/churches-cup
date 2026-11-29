@@ -64,11 +64,15 @@ export async function createPostAction(_prevState: FormState, formData: FormData
   // which previously posted silently with no notification at all.
   if (postType === "announcement" || postType === "tournament_update") {
     const audience = await getOrgAudienceUserIds(orgId);
-    await sendPushToUsers(audience, {
-      title: postType === "announcement" ? "New announcement" : "Tournament update",
-      body: title || body || "Open the app to see what's new.",
-      url: "/community",
-    });
+    await sendPushToUsers(
+      audience,
+      {
+        title: postType === "announcement" ? "New announcement" : "Tournament update",
+        body: title || body || "Open the app to see what's new.",
+        url: "/community",
+      },
+      "community_announcements",
+    );
   }
 
   redirect("/community");

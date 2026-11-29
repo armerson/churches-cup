@@ -519,6 +519,52 @@ none of this has been exercised against a real browser session yet —
 only the local RLS harness, `npm test`, typecheck, build, and
 curl-level render checks against the real Supabase project.
 
+## Notification preferences (closed the "all-or-nothing push" gap)
+
+Until now, enabling push on a device meant receiving every category
+this app sends — there was no way to turn one off without
+unsubscribing from push entirely. `20261129270000_notification_
+preferences.sql` adds a `notification_preferences` table (one row per
+user, `tournament_updates`/`community_announcements` booleans,
+defaulting to `true`), RLS'd to the owning user only, plus
+`filter_push_opt_outs(user_ids, category)` (SECURITY DEFINER — the
+caller is `sendPushToUsers()` running as the service-role client
+fanning out to many users at once, not any one user's own RLS view).
+
+- A **missing row is never itself a reason to exclude someone** — only
+  an explicit opt-out for that specific category removes them from
+  `filter_push_opt_outs()`'s result, so a user who's never visited the
+  settings page keeps receiving everything, matching the table's own
+  column defaults.
+- `sendPushToUsers()` in `lib/push.ts` now takes a required
+  `NotificationCategory` (`"tournament_updates"` | `"community_
+  announcements"`) and filters through that function before looking up
+  subscriptions. Both existing triggers were updated to pass their
+  category: `postNotice()`'s tournament-wide push is
+  `"tournament_updates"`; `createPostAction()`'s community
+  announcement/tournament_update push is `"community_announcements"`.
+  Adding a genuinely new push trigger later needs either a matching
+  new category (migration + UI) or a deliberate decision to reuse one
+  of these two — don't default it to one without thinking about which
+  toggle a user would expect to control it.
+- `/account` gained a "Notifications" card
+  (`NotificationPreferencesForm`) — two checkboxes, each saved
+  immediately on toggle via `updateNotificationPreferencesAction`
+  (`app/account/actions.ts` → `setNotificationPreferences()`), no
+  separate "Save" step.
+- **Verified locally**: a user with no preference row is still
+  included in both categories' audiences; an explicit opt-out from one
+  category excludes only that category, not the other; a forged
+  direct insert into another user's row is rejected by RLS, not just
+  by the app never offering the UI for it; a user's own upsert (same
+  as the settings form will call) correctly changes which categories'
+  `filter_push_opt_outs()` includes them in afterwards.
+- **Not fully exercised against the real Supabase project yet**: the
+  account page's query path only runs for a signed-in user, and the
+  live smoke test here is unauthenticated — this needs a real sign-in
+  session to confirm end-to-end once the migration below is applied
+  there.
+
 ## Moderation audit trail (closed the gap above)
 
 `20261129260000_moderation_audit_log.sql` — `moderation_audit_log`

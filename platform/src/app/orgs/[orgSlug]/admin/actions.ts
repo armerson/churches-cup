@@ -918,11 +918,15 @@ export async function postNotice(
   // checks, same pattern as advanceBracket()'s use of the service-role
   // client. Never blocks or fails the notice itself (see sendPushToUsers).
   const audience = await getTournamentAudienceUserIds(tournamentId);
-  await sendPushToUsers(audience, {
-    title: "New announcement",
-    body: message,
-    url: `/tournaments/${orgSlug}/${tournamentSlug}/fixtures`,
-  });
+  await sendPushToUsers(
+    audience,
+    {
+      title: "New announcement",
+      body: message,
+      url: `/tournaments/${orgSlug}/${tournamentSlug}/fixtures`,
+    },
+    "tournament_updates",
+  );
 
   redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
 }

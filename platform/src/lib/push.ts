@@ -3,6 +3,51 @@ import * as webpush from "web-push";
 import { createClient } from "./supabase/server";
 import { createAdminClient } from "./supabase/admin";
 
+export type NotificationPreferences = {
+  tournamentUpdates: boolean;
+  communityAnnouncements: boolean;
+};
+
+// A missing row means "everything on" (the table's own column
+// defaults, and filter_push_opt_outs()'s own treatment of an absent
+// row) — this reads it the same way for the settings form itself, so
+// a user who's never visited this page sees both toggles already on.
+export async function getNotificationPreferences(): Promise<NotificationPreferences> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { tournamentUpdates: true, communityAnnouncements: true };
+
+  const { data } = await supabase
+    .from("notification_preferences")
+    .select("tournament_updates, community_announcements")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  return {
+    tournamentUpdates: data?.tournament_updates ?? true,
+    communityAnnouncements: data?.community_announcements ?? true,
+  };
+}
+
+export async function setNotificationPreferences(
+  prefs: NotificationPreferences,
+): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Not signed in." };
+
+  const { error } = await supabase.from("notification_preferences").upsert({
+    user_id: user.id,
+    tournament_updates: prefs.tournamentUpdates,
+    community_announcements: prefs.communityAnnouncements,
+    updated_at: new Date().toISOString(),
+  });
+  return { error: error?.message ?? null };
+}
+
 const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY;
 const vapidSubject = process.env.VAPID_SUBJECT;
@@ -116,6 +161,8 @@ export async function getOrgAudienceUserIds(orgId: string): Promise<string[]> {
 
 export type PushPayload = { title: string; body: string; url?: string };
 
+export type NotificationCategory = "tournament_updates" | "community_announcements";
+
 // Best-effort fan-out to every subscription belonging to the given
 // users — used as the trusted consequence of an already-authorized
 // action (e.g. an admin posting an announcement, same pattern as
@@ -127,14 +174,29 @@ export type PushPayload = { title: string; body: string; url?: string };
 // this runs). A subscription the push service reports as gone
 // (404/410 — permission revoked, browser data cleared) is deleted so it
 // stops being retried forever.
-export async function sendPushToUsers(userIds: string[], payload: PushPayload): Promise<void> {
+//
+// `category` narrows the audience through
+// filter_push_opt_outs() (20261129270000_notification_preferences.sql)
+// first — a user with no preference row is still included (opted-in
+// by default), only an explicit opt-out for THIS category removes them.
+export async function sendPushToUsers(
+  userIds: string[],
+  payload: PushPayload,
+  category: NotificationCategory,
+): Promise<void> {
   if (!vapidConfigured || userIds.length === 0) return;
 
   const admin = createAdminClient();
+  const { data: eligibleIds } = await admin.rpc("filter_push_opt_outs", {
+    p_user_ids: [...new Set(userIds)],
+    p_category: category,
+  });
+  if (!eligibleIds || eligibleIds.length === 0) return;
+
   const { data: subscriptions } = await admin
     .from("push_subscriptions")
     .select("id, endpoint, p256dh, auth_key")
-    .in("user_id", [...new Set(userIds)]);
+    .in("user_id", eligibleIds);
 
   if (!subscriptions || subscriptions.length === 0) return;
 

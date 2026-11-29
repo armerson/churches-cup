@@ -6,6 +6,8 @@ import { getMyBlocks } from "@/lib/community";
 import { unblockUser } from "@/app/community/actions";
 import { signOut } from "@/app/(auth)/actions";
 import { PushNotificationsButton } from "@/app/push-notifications-button";
+import { NotificationPreferencesForm } from "@/app/notification-preferences-form";
+import { getNotificationPreferences } from "@/lib/push";
 import { PageHeading, Skeleton, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/icons";
 export default function AccountPage() {
@@ -41,10 +43,11 @@ async function Account() {
         </div>
       </EmptyState>
     );
-  const [memberships, platformAdmin, blocks] = await Promise.all([
+  const [memberships, platformAdmin, blocks, notificationPreferences] = await Promise.all([
     getCurrentMemberships(),
     isPlatformAdmin(),
     getMyBlocks(),
+    getNotificationPreferences(),
   ]);
   const admins = memberships.filter((m) =>
     ["org_admin", "tournament_admin"].includes(m.role),
@@ -78,6 +81,11 @@ async function Account() {
           </Link>
           <PushNotificationsButton />
         </div>
+      </section>
+      <section className="card stack">
+        <p className="eyebrow">Notifications</p>
+        <h2>What you get push notifications for</h2>
+        <NotificationPreferencesForm initial={notificationPreferences} />
       </section>
       {admins.length > 0 && (
         <section className="card stack">
