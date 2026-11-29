@@ -9,6 +9,7 @@ const dictionaries = {
   es: async () => (await import("@/lib/messages/es.json")).default,
   sq: async () => (await import("@/lib/messages/sq.json")).default,
   cs: async () => (await import("@/lib/messages/cs.json")).default,
+  fr: async () => (await import("@/lib/messages/fr.json")).default,
 };
 export async function RequestLanguage({ children }: { children: ReactNode }) {
   const preference = (await cookies()).get("tournaments-language")?.value;

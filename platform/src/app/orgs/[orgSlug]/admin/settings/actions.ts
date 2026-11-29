@@ -16,7 +16,7 @@ export async function saveOfficeSettings(orgSlug: string, _previous: { error: st
   const currency = String(form.get("currency") ?? "");
   const timeZone = String(form.get("timeZone") ?? "");
   const defaultLanguage = String(form.get("defaultLanguage") ?? "");
-  if (!legalName || legalName.length > 200 || !COUNTRY_CODES.includes(country) || !isCurrency(currency) || !validTimeZone(timeZone) || !["en","es","sq","cs"].includes(defaultLanguage))
+  if (!legalName || legalName.length > 200 || !COUNTRY_CODES.includes(country) || !isCurrency(currency) || !validTimeZone(timeZone) || !["en","es","sq","cs","fr"].includes(defaultLanguage))
     return { error: "Choose a legal organisation name, country, currency, time zone and language.", saved: false };
   const db = await createClient();
   const { data: org, error: orgError } = await db.from("organisations").select("stripe_account_id").eq("id", id).single();

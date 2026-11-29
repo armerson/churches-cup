@@ -1,4 +1,4 @@
-export const LANGUAGES = { en: "English", es: "Español", sq: "Shqip", cs: "Čeština" } as const;
+export const LANGUAGES = { en: "English", es: "Español", sq: "Shqip", cs: "Čeština", fr: "Français" } as const;
 export type Language = keyof typeof LANGUAGES;
 export type Messages = Record<string, string>;
 export function isLanguage(value: unknown): value is Language {

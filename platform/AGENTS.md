@@ -1435,3 +1435,20 @@ raw stored scorer names unchanged. This is display protection only: see the
 remaining direct-Data-API scorer-name exposure and missing live-table findings
 in README's dated review notes. Do not describe all junior names as private
 until database-side exposure has actually been addressed and verified.
+
+## French interface
+
+French (`fr`) is the fifth interface language, alongside English,
+Spanish, Albanian and Czech. `src/lib/messages/fr.json` covers every
+key in the other dictionaries (the language test now enforces French
+too). It is registered in `lib/languages.ts`, the dictionary loader in
+`components/request-language.tsx`, the office-settings form/action and
+`lib/office-defaults.ts`; `20261130120000_french_language.sql` widens
+`organisation_settings.default_language`'s check constraint to allow
+`fr`. Browsers sending `Accept-Language: fr…` now get French
+automatically. Translations were written by the assistant, not a
+native speaker — have a French speaker review before relying on them
+for a French audience. Watch for UI phrases split across two `<Text>`
+pieces (e.g. the home hero "More than" / "a match."): translate them
+so they read naturally when joined, since French elision and word
+order don't always survive a literal split.
