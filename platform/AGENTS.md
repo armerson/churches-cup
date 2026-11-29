@@ -1015,6 +1015,19 @@ operations its RLS policies are meant to allow, or it will work in this
 local harness and fail outright on a real project** — don't rely on the
 local harness's blanket grant as a stand-in for checking this.
 
+**Live checks from a cloud sandbox need the proxy.** Node's `fetch`
+ignores `HTTPS_PROXY` by default, so a plain `npm run start` here
+cannot reach Supabase — every query fails with `fetch failed`, and
+pages fall back to their "couldn't load" states while still returning
+HTTP 200. Smoke tests reported earlier in this file as "against the
+real project" only proved the app ran, not that it read live data.
+Start the server with
+`NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npm run start -- -p 3100`
+(the Supabase host is on the environment's allowlist), and check
+rendered content with Playwright rather than curl — most pages stream
+their data inside Suspense, so curl can't tell a loaded page from a
+fallback.
+
 # Safeguarding
 
 This platform will eventually handle youth and junior team data. Known,
