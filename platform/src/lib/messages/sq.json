@@ -814,5 +814,10 @@
   "Flexible — any of its sessions, earliest free slot first": "Fleksibël — cilado nga seancat e saj, fillimisht vendi i lirë më i hershëm",
   "Fixed group nights — each group always plays on the same session": "Mbrëmje fikse për grupet — çdo grup luan gjithmonë në të njëjtën seancë",
   "Rotating group nights — groups take turns across the sessions": "Mbrëmje me rotacion — grupet alternohen nëpër seanca",
-  "Manual — I'll set each fixture's time myself": "Manual — do ta caktoj vetë orarin e çdo ndeshjeje"
+  "Manual — I'll set each fixture's time myself": "Manual — do ta caktoj vetë orarin e çdo ndeshjeje",
+  "Delete this draft tournament": "Fshini këtë turne në draft",
+  "This permanently deletes the tournament and everything set up in it: competitions, pitches, playing sessions, fixtures, notices and any preview test teams. It can't be undone.": "Kjo fshin përgjithmonë turneun dhe gjithçka të konfiguruar në të: garat, fushat, seancat e lojës, ndeshjet, njoftimet dhe çdo ekip prove. Nuk mund të zhbëhet.",
+  "Type {0} to confirm": "Shkruani {0} për ta konfirmuar",
+  "Deleting…": "Duke fshirë…",
+  "Delete tournament": "Fshini turneun"
 }

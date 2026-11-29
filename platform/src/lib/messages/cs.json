@@ -814,5 +814,10 @@
   "Flexible — any of its sessions, earliest free slot first": "Flexibilní — kterýkoli z jejích termínů, nejdříve první volný čas",
   "Fixed group nights — each group always plays on the same session": "Pevné večery skupin — každá skupina hraje vždy ve stejném termínu",
   "Rotating group nights — groups take turns across the sessions": "Střídavé večery skupin — skupiny se mezi termíny střídají",
-  "Manual — I'll set each fixture's time myself": "Ručně — čas každého zápasu nastavím sám"
+  "Manual — I'll set each fixture's time myself": "Ručně — čas každého zápasu nastavím sám",
+  "Delete this draft tournament": "Smazat tento rozpracovaný turnaj",
+  "This permanently deletes the tournament and everything set up in it: competitions, pitches, playing sessions, fixtures, notices and any preview test teams. It can't be undone.": "Tímto trvale smažete turnaj a vše, co je v něm nastaveno: soutěže, hřiště, hrací termíny, zápasy, oznámení i zkušební týmy. Akci nelze vrátit.",
+  "Type {0} to confirm": "Pro potvrzení napište {0}",
+  "Deleting…": "Mažu…",
+  "Delete tournament": "Smazat turnaj"
 }

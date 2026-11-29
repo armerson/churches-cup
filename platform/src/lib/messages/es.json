@@ -814,5 +814,10 @@
   "Flexible — any of its sessions, earliest free slot first": "Flexible: cualquiera de sus sesiones, primero el hueco libre más temprano",
   "Fixed group nights — each group always plays on the same session": "Noches fijas por grupo: cada grupo juega siempre en la misma sesión",
   "Rotating group nights — groups take turns across the sessions": "Noches rotativas por grupo: los grupos se turnan entre las sesiones",
-  "Manual — I'll set each fixture's time myself": "Manual: fijaré yo la hora de cada partido"
+  "Manual — I'll set each fixture's time myself": "Manual: fijaré yo la hora de cada partido",
+  "Delete this draft tournament": "Eliminar este torneo en borrador",
+  "This permanently deletes the tournament and everything set up in it: competitions, pitches, playing sessions, fixtures, notices and any preview test teams. It can't be undone.": "Esto elimina para siempre el torneo y todo lo configurado en él: competiciones, campos, sesiones de juego, partidos, avisos y los equipos de prueba. No se puede deshacer.",
+  "Type {0} to confirm": "Escribe {0} para confirmar",
+  "Deleting…": "Eliminando…",
+  "Delete tournament": "Eliminar torneo"
 }

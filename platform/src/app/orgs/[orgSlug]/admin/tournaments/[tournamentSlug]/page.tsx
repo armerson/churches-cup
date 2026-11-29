@@ -25,6 +25,7 @@ import { ScheduleGroupsForm } from "./schedule-groups-form";
 import { ScheduleLeagueForm } from "./schedule-league-form";
 import { ScheduleKnockoutsForm } from "./schedule-knockouts-form";
 import { PlayingSessionsSection } from "./playing-sessions-section";
+import { DeleteTournamentForm } from "./delete-tournament-form";
 import { SessionSchedulerSection } from "./session-scheduler-section";
 import { TOURNAMENT_TYPE_LABEL } from "@/lib/playing-sessions";
 type Props = {
@@ -255,5 +256,9 @@ async function AdminContent({ params }: Props) {
         <summary className="text-sm font-semibold cursor-pointer"><Text>{"Preview tools & test data"}</Text></summary>
         <PreviewSetupForm tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug}/>
       </details>
+      {tournament.status === "draft" && (<details className="admin-section">
+          <summary className="text-sm font-semibold cursor-pointer text-red-700"><Text>{"Delete this draft tournament"}</Text></summary>
+          <DeleteTournamentForm tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} tournamentName={tournament.name}/>
+        </details>)}
     </>);
 }

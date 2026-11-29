@@ -822,6 +822,54 @@ export async function clearTestData(
   redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
 }
 
+// Permanently deletes a tournament that was started but never published.
+// Deliberately narrow: only a draft, only with no real (non-test) team
+// registrations, and only when the organiser types the tournament's name.
+// A published tournament or one with real entries has teams and possibly
+// payments attached and needs cancelling, not deleting. Competitions,
+// pitches, sessions, registrations, fixtures, scores, notices and brackets
+// all go with it via ON DELETE CASCADE; preview test teams are removed too
+// since they'd otherwise be left orphaned.
+export async function deleteDraftTournament(
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug)))
+    return { error: "You do not have permission to delete this tournament." };
+  const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
+  if (!tournament || tournament.id !== tournamentId) return { error: "Tournament not found." };
+  if (tournament.status !== "draft")
+    return { error: "Only a draft tournament can be deleted. A published tournament needs cancelling instead." };
+  if (String(formData.get("confirmName") ?? "").trim() !== tournament.name.trim())
+    return { error: "Type the tournament's name exactly to confirm." };
+
+  const supabase = await createClient();
+  const { data: registrations, error: regError } = await supabase
+    .from("registrations")
+    .select("team_id, teams!inner(is_test)")
+    .eq("tournament_id", tournamentId);
+  if (regError) return { error: "Could not check the tournament's registrations. Please try again." };
+  const rows = (registrations ?? []) as { team_id: string; teams: { is_test: boolean } | { is_test: boolean }[] }[];
+  const isTest = (r: (typeof rows)[number]) => (Array.isArray(r.teams) ? r.teams[0]?.is_test : r.teams?.is_test) === true;
+  if (rows.some((r) => !isTest(r)))
+    return { error: "Real teams have registered for this tournament, so it can't be deleted." };
+  const testTeamIds = [...new Set(rows.map((r) => r.team_id))];
+
+  // .select() so a delete RLS silently refused (0 rows) is reported, not
+  // treated as success.
+  const { data: deleted, error } = await supabase.from("tournaments").delete().eq("id", tournamentId).select("id");
+  if (error || !deleted?.length) return { error: "Could not delete the tournament. Please try again." };
+  if (testTeamIds.length > 0) await supabase.from("teams").delete().in("id", testTeamIds).eq("is_test", true);
+
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/orgs/${orgSlug}/admin`);
+  revalidatePath("/tournaments");
+  redirect(`/orgs/${orgSlug}/admin`);
+}
+
 const GROUP_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 export async function generateGroupFixtures(
