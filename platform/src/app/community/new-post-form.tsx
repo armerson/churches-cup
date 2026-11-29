@@ -9,10 +9,17 @@ const initialState: FormState = { error: null };
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
-const ADMIN_ONLY_TYPES = new Set(["announcement", "tournament_update"]);
+// tournament_update is deliberately NOT offered here — posting a
+// tournament's own notice (the admin tournament page's "Post an
+// announcement" form) now creates one of these automatically, so
+// organisers have exactly one place to post an on-the-day tournament
+// announcement rather than two unrelated ones. create_post() itself
+// still accepts the type (that mirror call uses it directly), this
+// only removes the UI's OWN option for creating a second, unrelated
+// one here.
+const ADMIN_ONLY_TYPES = new Set(["announcement"]);
 const ALL_TYPES: { value: string; label: string }[] = [
   { value: "announcement", label: "Announcement (organisers only)" },
-  { value: "tournament_update", label: "Tournament update (organisers only)" },
   { value: "photo", label: "Photo" },
   { value: "team_update", label: "Team update" },
   { value: "testimony", label: "Testimony (reviewed before it's public)" },

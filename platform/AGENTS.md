@@ -478,10 +478,10 @@ several real gaps, closed in this order (each independently verified):
    "registered team's owner + managers" shape as
    `getTournamentAudienceUserIds`, widened across every tournament the
    org runs) and calling it from `createPostAction` for those two post
-   types. **Still true and not resolved**: `notices` and `posts` are
-   now two parallel "announcement" systems with no relationship to
-   each other — a real design debt, not something this push fix
-   papers over. Revisit whether they should converge.
+   types. **Resolved later** — see "Closing the notices/posts
+   convergence question" below: `postNotice()` now mirrors into
+   `posts` itself, so organisers have one place to post an on-the-day
+   announcement instead of two unrelated ones.
 2. **A withdrawn/cancelled registration never stopped counting as
    community participation.** `is_org_participant()` checked for ANY
    registration row for a team you manage, any status — so someone who
@@ -513,12 +513,59 @@ several real gaps, closed in this order (each independently verified):
 
 **Still open, deliberately not fixed this pass** (lower priority, or
 genuinely need a product decision first): no post editing
-(delete-and-repost only); the notices/posts convergence question
-above; and none of this has been exercised against a real browser
-session yet — only the local RLS harness, `npm test`, typecheck,
-build, and curl-level render checks against the real Supabase
-project. (Reports-queue pagination and real photo upload were closed
-later — see below.)
+(delete-and-repost only); and none of this has been exercised against
+a real browser session yet — only the local RLS harness, `npm test`,
+typecheck, build, and curl-level render checks against the real
+Supabase project. (Reports-queue pagination, real photo upload, and
+the notices/posts convergence question were closed later — see
+below.)
+
+## Closing the notices/posts convergence question — one button for on-the-day announcements
+
+The decision (made with the person running this platform, not assumed):
+keep `notices` and `posts` as two separate tables — they genuinely
+serve different audiences (`notices` is public, visible even to a
+signed-out spectator on the tournament's own fixtures page; `posts`
+requires `is_org_participant()`) — but give organisers exactly ONE
+place to post an important, on-the-day tournament announcement rather
+than two unrelated ones.
+
+- `postNotice()` (`orgs/[orgSlug]/admin/actions.ts`) now does three
+  things on one submit: inserts the `notices` row (unchanged — still
+  what drives the public page and the existing `tournament_updates`
+  push), then additionally calls `create_post()` directly with
+  `post_type = 'tournament_update'`, the same message, and the same
+  `tournament_id` — so it also shows up in `/community` for
+  participants. **Deliberately only ONE push fires**, the existing
+  `tournament_updates` one — the mirror call does not also trigger
+  `getOrgAudienceUserIds()`'s community push, which would otherwise
+  double-notify the same people (a registered team's manager is
+  reachable through both audiences) for a single admin action.
+- `create_post()`'s own authorization for `tournament_update`
+  (`has_org_role`, `org_admin`/`tournament_admin`) is exactly the same
+  role set `administers_tournament()` already required to reach this
+  point — the mirror call can't fail for a reason posting the notice
+  itself wouldn't already have failed for, and best-effort regardless
+  (same convention as the push call above it): a hiccup creating the
+  mirrored post never blocks or rolls back the notice.
+- `NewPostForm`'s own type dropdown no longer offers
+  `tournament_update` directly — that type is now solely created by
+  the mirror above. `create_post()` itself is unchanged and still
+  accepts the type (the mirror call uses it), so nothing in the
+  database was narrowed, only the UI's second, redundant way of
+  creating one.
+- **Verified locally**: the mirror produces exactly one `published`
+  `tournament_update` post, visible to a genuinely registered
+  participant and invisible to a total outsider (the same RLS that
+  already gated the feed); a non-admin attempting the mirror call
+  directly is rejected with the same "Only an organiser..." error
+  `create_post()` always raised, confirming the UI change narrowed
+  nothing about who's actually allowed to do this.
+- `announcement` (org-wide, not tied to one tournament) is untouched —
+  it has no equivalent in `notices` at all (which requires a
+  `tournament_id`), so it stays exactly as it was, a genuinely
+  different use case from the on-the-day tournament announcement this
+  closes.
 
 ## Real photo upload for community posts (closed the "pasted URL only" gap)
 

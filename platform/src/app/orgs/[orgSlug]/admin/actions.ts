@@ -928,6 +928,38 @@ export async function postNotice(
     "tournament_updates",
   );
 
+  // Mirror into the community feed too, as a published tournament_update
+  // post, so organisers have ONE place to post an on-the-day announcement
+  // rather than needing to remember notices AND the community composer
+  // separately (notices/posts used to be two unrelated "announcement"
+  // systems — see AGENTS.md's Community platform section). The notices
+  // table stays the thing that actually drives the public, signed-out-
+  // visible tournament page and the push above; this is purely about
+  // also showing up in /community for participants. create_post()'s own
+  // authorization check for tournament_update (has_org_role, org_admin/
+  // tournament_admin) is exactly the same set administers_tournament()
+  // already required to get this far, so this can't fail for a reason
+  // the notice insert above wouldn't already have failed for — best-
+  // effort regardless, same as the push call, so a hiccup here never
+  // blocks the notice itself. Deliberately no SECOND push: the one above
+  // already reached this tournament's audience, and sending another via
+  // getOrgAudienceUserIds would just double-notify the same people for
+  // one admin action.
+  const orgId = await getOrgIdBySlug(orgSlug);
+  if (orgId) {
+    await supabase.rpc("create_post", {
+      p_org_id: orgId,
+      p_post_type: "tournament_update",
+      p_title: null,
+      p_body: message,
+      p_image_url: null,
+      p_tournament_id: tournamentId,
+      p_author_team_id: null,
+      p_poll_question: null,
+      p_poll_options: null,
+    });
+  }
+
   redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
 }
 
