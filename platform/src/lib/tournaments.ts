@@ -174,6 +174,13 @@ export type Competition = {
   advanceFromPositionStart: number | null;
   advanceFromPositionEnd: number | null;
   feederCompetitionId: string | null;
+  // Per-competition override of the tournament's own
+  // suppress_public_results — null means "inherit the tournament's
+  // flag". Lets one tournament run a junior/age-restricted competition
+  // alongside fully public open-age ones (see AGENTS.md's
+  // "Safeguarding" note — this is what closes that known gap).
+  ageCategory: string | null;
+  suppressPublicResults: boolean | null;
 };
 export type Pitch = { id: string; name: string; colour: string | null };
 
@@ -204,7 +211,7 @@ export async function getTournamentAdminView(
     supabase
       .from("competitions")
       .select(
-        "id, name, format, advance_from_position_start, advance_from_position_end, feeder_competition_id",
+        "id, name, format, advance_from_position_start, advance_from_position_end, feeder_competition_id, age_category, suppress_public_results",
       )
       .eq("tournament_id", tournament.id),
     supabase
@@ -222,6 +229,8 @@ export async function getTournamentAdminView(
       advanceFromPositionStart: c.advance_from_position_start,
       advanceFromPositionEnd: c.advance_from_position_end,
       feederCompetitionId: c.feeder_competition_id,
+      ageCategory: c.age_category,
+      suppressPublicResults: c.suppress_public_results,
     })),
     pitches: pitches.data ?? [],
   };

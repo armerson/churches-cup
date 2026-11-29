@@ -68,6 +68,26 @@ export function AddCompetitionForm({
         </select>
       </div>
 
+      <div className="flex items-end gap-2 border-t border-zinc-100 pt-2">
+        <label className="flex flex-col gap-1 text-sm">
+          Age category (optional)
+          <input
+            name="ageCategory"
+            type="text"
+            placeholder="e.g. U12, Open age"
+            className="rounded border border-zinc-300 px-2 py-1"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Public results
+          <select name="suppressPublicResults" defaultValue="inherit" className="rounded border border-zinc-300 px-2 py-1">
+            <option value="inherit">Follow tournament default</option>
+            <option value="false">Always public</option>
+            <option value="true">Always hidden (junior/safeguarding)</option>
+          </select>
+        </label>
+      </div>
+
       <div className="flex flex-col gap-2 border-t border-zinc-100 pt-2">
         <p className="text-sm font-medium">Which teams play in it?</p>
         <p className="text-xs text-zinc-500">

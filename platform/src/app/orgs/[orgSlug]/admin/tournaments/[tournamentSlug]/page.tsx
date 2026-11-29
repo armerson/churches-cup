@@ -12,6 +12,7 @@ import { getFixtures } from "@/lib/fixtures";
 import { getNotices } from "@/lib/notices";
 import { NoticesSection } from "./notices-section";
 import { AddCompetitionForm } from "./add-competition-form";
+import { cycleCompetitionSuppression } from "../../actions";
 import { DeleteCompetitionButton } from "./delete-competition-button";
 import { AddPitchForm } from "./add-pitch-form";
 import { PublishButton } from "./publish-button";
@@ -191,14 +192,36 @@ async function AdminContent({ params }: Props) {
                         · + {feeder.name} round-1 losers
                       </span>
                     )}
+                    {c.ageCategory && <span className="text-zinc-500"> · {c.ageCategory}</span>}
                   </span>
-                  <DeleteCompetitionButton
-                    tournamentId={tournament.id}
-                    orgSlug={orgSlug}
-                    tournamentSlug={tournamentSlug}
-                    competitionId={c.id}
-                    competitionName={c.name}
-                  />
+                  <span className="flex items-center gap-2">
+                    <form action={cycleCompetitionSuppression.bind(null, c.id, orgSlug, tournamentSlug, c.suppressPublicResults)}>
+                      <button
+                        type="submit"
+                        className={`rounded border px-2 py-0.5 text-xs ${
+                          c.suppressPublicResults === true
+                            ? "border-red-600 text-red-700"
+                            : c.suppressPublicResults === false
+                              ? "border-green-600 text-green-700"
+                              : "border-zinc-300 text-zinc-500"
+                        }`}
+                        title="Click to cycle: follow tournament default → always hidden → always public"
+                      >
+                        {c.suppressPublicResults === true
+                          ? "Results hidden"
+                          : c.suppressPublicResults === false
+                            ? "Results public"
+                            : "Follows tournament"}
+                      </button>
+                    </form>
+                    <DeleteCompetitionButton
+                      tournamentId={tournament.id}
+                      orgSlug={orgSlug}
+                      tournamentSlug={tournamentSlug}
+                      competitionId={c.id}
+                      competitionName={c.name}
+                    />
+                  </span>
                 </li>
               );
             })}

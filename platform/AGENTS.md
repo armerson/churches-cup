@@ -781,15 +781,52 @@ This platform will eventually handle youth and junior team data. Known,
 deliberate design choices so far: team contact details (name/email/phone)
 live in `team_contacts`, a separate table from the public `teams` record,
 with its own RLS restricted to the team's own managers and that
-tournament's admins — never public, even though team *names* are. A
-`tournaments.suppress_public_results` flag exists as a placeholder for
-league rules that forbid publishing junior scores, but it's tournament-
-wide, not per-age-category — real per-age-group granularity (the way
-churches-cup's junior/U19 handling needed first-names-only and no public
-scores specifically for 2016–2020 age groups) has **not** been built yet.
-Do not assume this flag is sufficient before any tournament involving
-children goes live on this platform — treat it as a known gap, not a
-solved problem.
+tournament's admins — never public, even though team *names* are.
+
+**Per-competition result suppression (done,
+`20261129240000_competition_level_result_suppression.sql`)** closes the
+gap this section used to flag: `tournaments.suppress_public_results`
+was tournament-wide only, so a tournament running a junior competition
+alongside open-age ones (exactly churches-cup's own shape) couldn't
+suppress just the junior results. `competitions.suppress_public_results`
+is now a nullable per-competition override — null inherits the
+tournament's own flag, `true`/`false` overrides it either direction —
+read via `coalesce(competition override, tournament default)` in the
+`fixtures`/`scores` SELECT policies (replacing the tournament-only
+check those policies used before). `competitions.age_category` is a
+free-text label alongside it (e.g. "U12"), informational only — the
+boolean is what actually drives visibility, not string-matching
+against this field. Managed from the tournament admin page: set at
+competition creation, or cycle inherit → hidden → public afterwards via
+a button next to each competition (`cycleCompetitionSuppression` in
+`admin/actions.ts`).
+
+**Caught a real bug while verifying this, the same way the team
+profiles migration caught one**: the first draft assumed the new
+`competitions` columns needed no new `anon` grant since they're
+"organiser-only inputs" — wrong, because a plain RLS policy's `USING`
+clause is evaluated with the EXECUTING role's own column privileges,
+not definer privileges. Without `grant select
+(suppress_public_results, age_category) on competitions to anon`,
+`anon`'s read of `fixtures`/`scores` failed outright with "permission
+denied for table competitions" — not a silently-wrong row count, an
+outright error, but still only caught by actually running the policy
+as `anon`, not by reading it as SQL text. Fixed and re-verified from a
+clean database with a two-competition scenario (one suppressed, one
+not, in the same public tournament): `anon` sees only the public one's
+fixture/score and its `competition_id`; flipping the tournament's own
+default to suppressed leaves the explicitly-public-overridden
+competition still visible; a signed-in org admin always sees both
+regardless.
+
+**Still a known gap, not solved**: "first names only" for junior
+scorer/roster display (the other half of churches-cup's original
+requirement) isn't built — rosters already have no `anon` grant at all
+(so junior player names were never public to begin with), but a
+signed-in viewer (another team's manager, a volunteer) still sees full
+names anywhere a roster or scorer list renders. Treat per-competition
+suppression as one real gap closed, not the whole safeguarding story
+finished.
 
 # Business rules worth knowing before changing related code
 

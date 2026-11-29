@@ -244,6 +244,14 @@ export async function addCompetition(
   );
   const feederCompetitionId =
     String(formData.get("feederCompetitionId") ?? "").trim() || null;
+  const ageCategory = String(formData.get("ageCategory") ?? "").trim() || null;
+  // Tri-state: "inherit" (null — follow the tournament's own flag),
+  // "true"/"false" (explicit override) — see
+  // 20261129240000_competition_level_result_suppression.sql. This is
+  // what lets one tournament run a junior competition alongside fully
+  // public open-age ones.
+  const suppressRaw = String(formData.get("suppressPublicResults") ?? "inherit");
+  const suppressPublicResults = suppressRaw === "inherit" ? null : suppressRaw === "true";
 
   if (!name) {
     return { error: "Competition name is required." };
@@ -260,6 +268,8 @@ export async function addCompetition(
     advance_from_position_start: advanceFromPositionStart,
     advance_from_position_end: advanceFromPositionEnd,
     feeder_competition_id: feederCompetitionId,
+    age_category: ageCategory,
+    suppress_public_results: suppressPublicResults,
   });
 
   if (error) {
@@ -292,6 +302,28 @@ export async function deleteCompetition(
     .eq("competition_id", competitionId)
     .eq("tournament_id", tournamentId);
   await supabase.from("competitions").delete().eq("id", competitionId);
+
+  redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+}
+
+// Cycles a competition's suppress_public_results override through
+// inherit -> hidden -> public -> inherit, so an admin can tighten (or
+// loosen) junior/safeguarding visibility after fixtures already exist,
+// not just at creation time — see
+// 20261129240000_competition_level_result_suppression.sql.
+export async function cycleCompetitionSuppression(
+  competitionId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  currentValue: boolean | null,
+) {
+  if (!(await isOrgAdmin(orgSlug))) {
+    redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+  }
+
+  const next = currentValue === null ? true : currentValue === true ? false : null;
+  const supabase = await createClient();
+  await supabase.from("competitions").update({ suppress_public_results: next }).eq("id", competitionId);
 
   redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
 }
