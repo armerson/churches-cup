@@ -1456,6 +1456,26 @@ textarea {
   justify-content: center;
   gap: 22px;
 }
+.google-sign-in-button {
+  width: 100%;
+  min-height: 48px;
+  justify-content: center;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
 .auth-content h1 {
   font-size: 1.9rem;
 }

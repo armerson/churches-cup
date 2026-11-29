@@ -5,6 +5,43 @@ import { createClient } from "@/lib/supabase/server";
 
 export type AuthActionState = { error: string | null };
 
+export async function signInWithGoogle(): Promise<AuthActionState> {
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  if (!siteUrl) {
+    return { error: "Google sign-in is temporarily unavailable. Please use email and password." };
+  }
+
+  // Avoid sending visitors to a raw Supabase error while a provider is offline
+  // or still being configured. This endpoint exposes only public auth settings.
+  try {
+    const settings = await fetch(new URL("/auth/v1/settings", process.env.NEXT_PUBLIC_SUPABASE_URL!), {
+      headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY! },
+      cache: "no-store",
+    });
+    if (!settings.ok || !(await settings.json()).external?.google) {
+      return { error: "Google sign-in isn’t available yet. Please use email and password." };
+    }
+  } catch {
+    return { error: "Google sign-in is temporarily unavailable. Please try again or use email and password." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: new URL("/auth/callback", siteUrl).toString(),
+      skipBrowserRedirect: true,
+    },
+  });
+
+  if (error || !data.url) {
+    console.error("Google sign-in service error", { code: error?.code, status: error?.status });
+    return { error: "Google sign-in is currently unavailable. Please use email and password or try again later." };
+  }
+
+  redirect(data.url);
+}
+
 export async function signUp(
   _prevState: AuthActionState,
   formData: FormData,
