@@ -7,6 +7,7 @@ import {
   addComment,
   deleteComment,
   moderatePostAction,
+  deletePostAction,
   fileReport,
   blockUser,
   castPollVoteAction,
@@ -145,7 +146,15 @@ export function CommentSection({
   );
 }
 
-export function ModerationControls({ postId, status }: { postId: string; status: string }) {
+export function ModerationControls({
+  postId,
+  status,
+  imageUrl,
+}: {
+  postId: string;
+  status: string;
+  imageUrl: string | null;
+}) {
   if (status === "pending_review") {
     const approve = moderatePostAction.bind(null, postId, "published");
     const remove = moderatePostAction.bind(null, postId, "removed");
@@ -168,11 +177,20 @@ export function ModerationControls({ postId, status }: { postId: string; status:
   if (status === "removed") {
     const restore = moderatePostAction.bind(null, postId, "published");
     return (
-      <form action={restore}>
-        <button type="submit" className="text-xs text-green-700 underline">
-          Restore post
-        </button>
-      </form>
+      <div className="flex gap-2 text-xs">
+        <form action={restore}>
+          <button type="submit" className="text-green-700 underline">
+            Restore post
+          </button>
+        </form>
+        {/* Permanent delete — unlike the soft "removed" status above,
+            this can't be undone, and also removes any uploaded photo
+            from storage (deletePostAction). Offered here, after a
+            moderator has already removed it, rather than on the first
+            "Remove" button, so the common case (hide, maybe restore
+            later) stays one click and this is a deliberate second step. */}
+        <DeletePostButton postId={postId} imageUrl={imageUrl} label="Delete permanently" />
+      </div>
     );
   }
 
@@ -181,6 +199,31 @@ export function ModerationControls({ postId, status }: { postId: string; status:
     <form action={remove}>
       <button type="submit" className="text-xs text-red-600 underline">
         Remove post
+      </button>
+    </form>
+  );
+}
+
+// Shared by the author's own delete (any status) and the moderator's
+// permanent delete (above, "removed" status only) — deletePostAction
+// itself re-checks via RLS ("authors delete their own posts" OR "org
+// moderators delete any post in their org") regardless of which of
+// those offered this button, same "the button isn't the security
+// boundary" convention as everywhere else in this app.
+export function DeletePostButton({
+  postId,
+  imageUrl,
+  label = "Delete",
+}: {
+  postId: string;
+  imageUrl: string | null;
+  label?: string;
+}) {
+  const boundDelete = deletePostAction.bind(null, postId, imageUrl);
+  return (
+    <form action={boundDelete}>
+      <button type="submit" className="text-xs text-red-600 underline">
+        {label}
       </button>
     </form>
   );

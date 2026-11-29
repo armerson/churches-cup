@@ -608,10 +608,9 @@ alternative to uploading, not a replacement for it.
   request-size enforcement — that's genuinely only checkable against
   a real Supabase project, the same already-documented gap Realtime
   and Edge Functions have (see "Database" under Architecture).
-- Known limitation, not fixed this slice: uploaded files are never
-  deleted when their post is deleted — storage usage only grows. Not
-  worth solving until it's an actual problem, same reasoning as other
-  deferred cleanup work in this app.
+- **Closed later (consolidation phase)**: see "Post deletion + photo
+  storage cleanup" below — uploaded files ARE now deleted when their
+  post is deleted.
 
 ## Reports-queue pagination (and a real bug it surfaced)
 
@@ -1135,6 +1134,55 @@ match centre, which is what both fixes above target.
   placeholder value, not a pricing decision — don't treat its current
   number as meaningful.
 
+## Post deletion + photo storage cleanup
+
+There was previously no real "delete my own post" UI at all — only
+`moderate_post()`'s soft removal (status = 'removed', restorable),
+gated to org moderators. The `posts` table's own "authors delete
+their own posts" and "org moderators delete any post in their org"
+RLS policies (both from `20261129210000_community_foundation.sql`)
+already existed and already worked, just with nothing in the app
+calling them — found by reading the schema, not by it being reported
+as broken.
+
+- `deletePostAction(postId, imageUrl)` (`app/community/actions.ts`) —
+  a real, permanent `DELETE`. Uses `.delete().eq("id", postId)
+  .select("id")` rather than just checking for an error: a Postgres
+  `DELETE` that matches zero rows (RLS silently rejected it) is NOT an
+  error, so checking only `error` would have cleaned up a photo even
+  when nothing was actually deleted. Only when the returned `data`
+  genuinely contains the deleted row does it also remove the photo
+  from storage — closing the "uploaded files are never deleted" gap
+  flagged when photo upload was first built.
+- `communityPhotoPathFromUrl()` parses our own bucket's public-URL
+  shape (`.../storage/v1/object/public/community-photos/<path>`) back
+  into a storage path; anything else (a pasted external URL, a photo
+  in some other bucket) is left alone, there's nothing of ours to
+  clean up. Doesn't itself re-check whose folder it is — the DELETE
+  still goes through `storage.objects`' own RLS (requires the path's
+  top-level folder to equal the caller's `auth.uid()` —
+  `20261129280000_community_photo_storage.sql`), so a forged
+  `image_url` pointing at someone else's upload is rejected by that
+  policy, not by this string match.
+- A new `DeletePostButton` (shared) appears twice: for the post's own
+  author, on ANY status (not gated on being a moderator at all — RLS
+  is the real gate); and for an org moderator, only after they've
+  already soft-removed a post, as a deliberate second step so the
+  common "hide it, maybe restore later" case stays one click and
+  permanent deletion isn't the default button offered.
+- **Deliberately NOT changed**: `moderate_post()`'s soft removal never
+  touches storage — a removed post can still be restored later
+  (`moderate_post(id, 'published')`), so deleting its photo at that
+  point would silently break restoration.
+- **Verified locally**: a total outsider's delete attempt affects zero
+  rows (confirmed via `DELETE 0`, not just "no error"); the post's own
+  author deletes it successfully; an org admin deletes a DIFFERENT
+  post they didn't author, via the moderator policy, also
+  successfully — the same three cases `deletePostAction`'s own
+  row-count check relies on. `communityPhotoPathFromUrl()`'s parsing
+  verified standalone against a real public-URL shape, an unrelated
+  external URL, and `null`.
+
 # Consolidation phase — preparing for a closed beta with real team managers
 
 Having built out the core platform (tournaments, community, push,
@@ -1162,8 +1210,8 @@ need to re-litigate them):
   stand-in for this without being asked again.
 
 Slices closed so far this phase: junior scorer display + the
-suppression-bypass RLS fix (above). Still to come: photo storage
-cleanup on delete, notices/posts deletion sync, invite-link
+suppression-bypass RLS fix, post deletion + photo storage cleanup
+(above). Still to come: notices/posts deletion sync, invite-link
 redirect-through-sign-in, team-supporter approval/revocation, the
 personalised feed, and a real-browser/mobile/registration/payment/
 multi-tenant testing pass (this sandbox has Playwright + a pre-

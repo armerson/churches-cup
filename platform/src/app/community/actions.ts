@@ -136,10 +136,52 @@ export async function deleteComment(commentId: string) {
 
 // Admin-only in practice (moderate_post re-checks has_org_role itself —
 // see the migration), used for both "approve a pending testimony" and
-// "remove a reported post".
+// "remove a reported post". This is a soft removal (status = 'removed',
+// restorable by a moderator later) — never deletes the row or any
+// uploaded photo. deletePostAction below is the real, permanent delete.
 export async function moderatePostAction(postId: string, status: "published" | "removed") {
   const supabase = await createClient();
   await supabase.rpc("moderate_post", { p_post_id: postId, p_status: status });
+  redirect("/community");
+}
+
+// The storage API's public URL shape for this bucket is
+// ".../storage/v1/object/public/community-photos/<path>" — anything
+// else (a pasted external URL, or a photo in some other bucket) isn't
+// ours to delete. Matches lib/community.ts's own upload path shape
+// (<user_id>/<uuid>.<ext>) from new-post-form.tsx, but this doesn't
+// re-check the folder itself — storage.objects' own DELETE policy
+// (20261129280000_community_photo_storage.sql) already requires the
+// path's top-level folder to equal the CALLER's own auth.uid(), so a
+// forged image_url pointing at someone else's upload is rejected by
+// RLS, not by this string match.
+function communityPhotoPathFromUrl(imageUrl: string | null): string | null {
+  if (!imageUrl) return null;
+  const marker = "/storage/v1/object/public/community-photos/";
+  const i = imageUrl.indexOf(marker);
+  return i === -1 ? null : imageUrl.slice(i + marker.length);
+}
+
+// A real, permanent delete — unlike moderatePostAction's soft removal,
+// this is the author's own "authors delete their own posts" RLS policy
+// (20261129210000_community_foundation.sql), not an admin action. Also
+// cleans up any photo this post uploaded to storage, closing the
+// "uploaded files are never deleted" gap flagged in AGENTS.md — a
+// pasted external URL, or one that isn't actually in our own bucket,
+// is left alone since there's nothing of ours to clean up.
+export async function deletePostAction(postId: string, imageUrl: string | null) {
+  const supabase = await createClient();
+  // .select("id") so a 0-row result (RLS silently rejected it — Postgres
+  // DELETE never errors just because it matched nothing) is
+  // distinguishable from an actual delete, since only a REAL delete
+  // should ever clean up the photo.
+  const { data, error } = await supabase.from("posts").delete().eq("id", postId).select("id");
+  if (!error && data && data.length > 0) {
+    const path = communityPhotoPathFromUrl(imageUrl);
+    if (path) {
+      await supabase.storage.from("community-photos").remove([path]);
+    }
+  }
   redirect("/community");
 }
 

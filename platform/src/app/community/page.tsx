@@ -8,7 +8,7 @@ import {
 import { getCurrentUser } from "@/lib/auth";
 import { PageHeading, Skeleton, EmptyState } from "@/components/ui";
 import { NewPostForm } from "./new-post-form";
-import { ReactionBar, CommentSection, ModerationControls, ReportButton, BlockButton, PollCard } from "./post-controls";
+import { ReactionBar, CommentSection, ModerationControls, ReportButton, BlockButton, PollCard, DeletePostButton } from "./post-controls";
 
 const POST_TYPE_LABEL: Record<string, string> = {
   announcement: "Announcement",
@@ -60,8 +60,13 @@ function PostCard({ post, myUserId }: { post: CommunityPost; myUserId: string | 
         <div className="flex gap-2">
           {post.status !== "pending_review" && !isAuthor && myUserId && <ReportButton postId={post.id} />}
           {!isAuthor && myUserId && post.authorUserId && <BlockButton userId={post.authorUserId} />}
+          {/* The author's own permanent delete — distinct from a
+              moderator's soft "Remove"/restore below, which this isn't
+              gated on being a moderator for at all (RLS's "authors
+              delete their own posts" policy is the real gate). */}
+          {isAuthor && <DeletePostButton postId={post.id} imageUrl={post.imageUrl} />}
         </div>
-        {post.isModerator && <ModerationControls postId={post.id} status={post.status} />}
+        {post.isModerator && <ModerationControls postId={post.id} status={post.status} imageUrl={post.imageUrl} />}
       </div>
     </li>
   );
