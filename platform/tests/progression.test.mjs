@@ -224,3 +224,14 @@ test("home-and-away leagues wait for the second leg", async () => {
     true,
   );
 });
+
+test("junior scorer leaderboard uses first names without merging different players or changing saved names", () => {
+  const { getTopScorers } = loadModule("progression", { "./fixtures": fixtureLibrary });
+  const junior = { isJunior: true, score: { status: "confirmed", scorers1: ["Alex One", "Alex One", "Alex Two"], scorers2: [] } };
+  const open = { isJunior: false, score: { status: "confirmed", scorers1: ["Alex One"], scorers2: [] } };
+  const rows = getTopScorers([junior, open]);
+  assert.equal(rows.filter((r) => r.name === "Alex").length, 2);
+  assert.equal(rows.find((r) => r.name === "Alex" && r.goals === 2)?.goals, 2);
+  assert.equal(rows.find((r) => r.name === "Alex One")?.goals, 1);
+  assert.equal(junior.score.scorers1[0], "Alex One");
+});

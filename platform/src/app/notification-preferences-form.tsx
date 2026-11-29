@@ -8,14 +8,27 @@ export function NotificationPreferencesForm({ initial }: { initial: Notification
   const [prefs, setPrefs] = useState(initial);
   const [pending, startTransition] = useTransition();
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   function toggle(key: keyof NotificationPreferences) {
+    const previous = prefs;
     const next = { ...prefs, [key]: !prefs[key] };
     setPrefs(next);
     setSaved(false);
+    setError(null);
     startTransition(async () => {
-      await updateNotificationPreferencesAction(next);
-      setSaved(true);
+      try {
+        const result = await updateNotificationPreferencesAction(next);
+        if (result.error) {
+          setPrefs(previous);
+          setError("Could not save notification preferences. Please try again later.");
+          return;
+        }
+        setSaved(true);
+      } catch {
+        setPrefs(previous);
+        setError("Could not save notification preferences. Please try again later.");
+      }
     });
   }
 
@@ -39,7 +52,8 @@ export function NotificationPreferencesForm({ initial }: { initial: Notification
           onChange={() => toggle("communityAnnouncements")}
         />
       </label>
-      {saved && <p className="text-xs text-zinc-500">Saved.</p>}
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {saved && <p role="status" className="text-xs text-zinc-500">Saved.</p>}
     </div>
   );
 }

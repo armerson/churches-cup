@@ -182,3 +182,39 @@ organising organisation's legal entity or connected Stripe account. Payment
 availability remains dependent on that account and Stripe's supported markets.
 No new database migration is required. Interface translations and national-office
 onboarding are separate forthcoming work.
+
+## Review notes — 29 November 2026
+
+The scheduling/regional-settings release passed tests, typecheck, lint, the
+production build and responsive rendering checks. Live public page reads
+(home, tournaments, matchday, sign-in/up, community, teams and account) all
+returned 200 without the application error boundary. Signed-out database
+checks verified the match-length, competition suppression and junior columns.
+
+Review fixes in this release: public team profiles no longer request the
+private `teams.created_by` column anonymously; failed notification-preference
+updates restore their previous values and report an error; junior scorer
+leaderboards shorten display names without merging different full names.
+
+Remaining confirmed production gaps:
+
+- `team_profiles` and `notification_preferences` are absent from the live
+  PostgREST schema (`PGRST205`, 29 November). The corresponding existing
+  migrations (`20261129230000_team_profiles.sql` and
+  `20261129270000_notification_preferences.sql`) require a separately reviewed
+  live rollout. Successful page rendering does not prove saving/following
+  works while those tables are missing.
+- Junior first-name formatting is application display behaviour. Public score
+  column grants still include `scorers1/scorers2`; a public junior competition
+  with results enabled can expose stored full names through direct Data API
+  reads. This needs database-side redaction/access design and verification,
+  not another display-only truncation. No live access policies were changed
+  during this review.
+- Full interface translations and legal-entity/country-aware Stripe Connect
+  onboarding remain rollout work. A tournament's country/currency selection
+  does not establish that an overseas national office can accept payouts.
+
+Real cross-border charges, live organiser scheduling writes and notification
+saves were not exercised during this read-only production review. Local
+scheduler/action tests and mocked payment tests cover those code paths without
+changing tournament fixtures or charging a card.

@@ -1272,3 +1272,15 @@ run against a disposable test org, never real Churches Cup data).
   consistency. Real cross-border payments/onboarding are not verified by these
   mocked tests. Full interface translations and national-office onboarding
   remain separate rollout work, not implied by choosing a host country.
+
+## November 29 app review follow-up
+
+`getTeamProfile()` now requests owner columns only after a real signed-in user
+has been resolved. Anonymous team reads must stay at `id, name` — querying
+`created_by` makes the entire public read fail under existing column grants.
+`tests/team-profile-public.test.mjs` covers anonymous, owner and outsider paths.
+Junior leaderboards now aggregate identities before first-name display, keeping
+raw stored scorer names unchanged. This is display protection only: see the
+remaining direct-Data-API scorer-name exposure and missing live-table findings
+in README's dated review notes. Do not describe all junior names as private
+until database-side exposure has actually been addressed and verified.

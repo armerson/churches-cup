@@ -126,18 +126,23 @@ export function getTopScorers(
   fixtures: FixtureWithTeams[],
   limit = 10,
 ): TopScorer[] {
-  const tally = new Map<string, number>();
+  const tally = new Map<string, TopScorer>();
   for (const fixture of fixtures) {
     const score = fixture.score;
     if (!score || (score.status !== "confirmed" && score.status !== "pending"))
       continue;
     for (const name of [...score.scorers1, ...score.scorers2]) {
       if (!name) continue;
-      tally.set(name, (tally.get(name) ?? 0) + 1);
+      // Aggregate real identities before shortening the display name. Two
+      // different juniors called Alex must not become one leading scorer,
+      // nor inherit an adult's public full-name label.
+      const key = `${fixture.isJunior ? "junior" : "open"}:${name}`;
+      const displayName = fixture.isJunior ? name.trim().split(/\s+/)[0] || name : name;
+      const current = tally.get(key);
+      tally.set(key, { name: displayName, goals: (current?.goals ?? 0) + 1 });
     }
   }
-  return [...tally.entries()]
-    .map(([name, goals]) => ({ name, goals }))
+  return [...tally.values()]
     .sort((a, b) => b.goals - a.goals)
     .slice(0, limit);
 }
