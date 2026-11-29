@@ -2661,3 +2661,45 @@ textarea {
 .promotion-form > div > label {
   min-width: 160px;
 }
+.match-centre-page {
+  gap: 20px;
+}
+.match-overview-link {
+  color: white;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.match-centre-page .compact-stats {
+  margin-top: -8px;
+}
+@media (max-width: 600px) {
+  .match-centre-page {
+    gap: 16px;
+  }
+  .match-centre-page .tournament-hero.compact {
+    min-height: 125px;
+  }
+  .match-centre-page .compact .hero-topline {
+    display: none;
+  }
+  .match-centre-page .compact .tournament-hero-content {
+    padding: 18px 20px;
+    gap: 12px;
+  }
+  .match-centre-page .compact .tournament-identity h1 {
+    font-size: 1.55rem;
+  }
+  .match-centre-page .compact-stats {
+    display: none;
+  }
+  .match-centre-page .announcement-notices {
+    padding: 11px 15px;
+  }
+  .match-centre-page .view-tabs {
+    position: sticky;
+    top: 80px;
+    z-index: 25;
+    box-shadow: 0 4px 14px #14213b06;
+  }
+}

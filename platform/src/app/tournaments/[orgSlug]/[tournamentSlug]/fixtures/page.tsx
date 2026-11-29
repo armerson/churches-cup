@@ -23,7 +23,6 @@ import { MatchCard } from "@/components/match-card";
 import { MatchCentreViews, LiveRefresh } from "@/components/match-centre-views";
 import {
   TournamentHero,
-  TournamentTabs,
   Skeleton,
   EmptyState,
   TeamCrest,
@@ -43,7 +42,7 @@ type FixtureListProps = {
 };
 export default function FixturesPage({ params }: Props) {
   return (
-    <main className="page-container">
+    <main className="page-container match-centre-page">
       <Suspense fallback={<Skeleton cards={4} />}>
         <FixturesContent params={params} />
       </Suspense>
@@ -214,10 +213,9 @@ async function FixturesContent({ params }: Props) {
         branding={tournament.branding}
       >
         <div className="inline-meta">
-          <span>
-            <Icon name="ball" />
-            Match centre
-          </span>
+          <Link href={base} className="match-overview-link">
+            Tournament overview
+          </Link>
           <span>
             <Icon name="calendar" />
             {formatDate(tournament.startsAt)}
@@ -228,7 +226,6 @@ async function FixturesContent({ params }: Props) {
           </span>
         </div>
       </TournamentHero>
-      <TournamentTabs base={base} active="fixtures" />
       {notices.length > 0 && (
         <details className="notice announcement-notices">
           <summary className="flex gap-2 items-center">
