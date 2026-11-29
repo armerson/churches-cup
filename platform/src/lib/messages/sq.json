@@ -821,14 +821,18 @@
   "Deleting…": "Duke fshirë…",
   "Delete tournament": "Fshini turneun",
   "The season's end date is set automatically from the last game once you publish the fixtures.": "Data e mbarimit të sezonit caktohet automatikisht nga ndeshja e fundit kur publikoni orarin.",
-  "Entry deposit to hold a place (non-refundable; paid online when registering; blank or 0 for none)": "Depozitë për të rezervuar vendin (e pakthyeshme; paguhet online gjatë regjistrimit; bosh ose 0 nëse nuk ka)",
   "Match fee per team, per game (paid on the night; leave blank if none)": "Tarifa për ekip për ndeshje (paguhet në mbrëmjen e lojës; bosh nëse nuk ka)",
   "End date confirmed once the fixtures are published.": "Data e mbarimit konfirmohet kur publikohet orari.",
-  "deposit to hold your place": "depozitë për të rezervuar vendin",
-  "The deposit is non-refundable and is paid online when you register.": "Depozita është e pakthyeshme dhe paguhet online kur regjistroheni.",
   "per team, per game — paid on the night": "për ekip, për ndeshje — paguhet në mbrëmjen e lojës",
-  "{0} deposit": "{0} depozitë",
   "No deposit": "Pa depozitë",
   "{0} per game": "{0} për ndeshje",
-  "Weekly from": "Çdo javë nga"
+  "Weekly from": "Çdo javë nga",
+  "One-off deposit per team to secure a place (non-refundable; paid online at registration; blank or 0 for none)": "Depozitë e vetme për ekip për të siguruar vendin (e pakthyeshme; paguhet online gjatë regjistrimit; bosh ose 0 nëse nuk kërkohet)",
+  "one-off deposit to secure your place": "depozitë e vetme për të siguruar vendin",
+  "Each team pays this non-refundable deposit once when registering to secure its tournament place.": "Çdo ekip e paguan këtë depozitë të pakthyeshme vetëm një herë gjatë regjistrimit për të siguruar vendin në turne.",
+  "{0} one-off deposit": "{0} depozitë e vetme",
+  "2–3-day tournament": "Turne 2–3-ditor",
+  "Choose two or three playing days and set the hours for each.": "Zgjidh dy ose tre ditë loje dhe cakto oraret për secilën.",
+  "A 1-day tournament must start and finish on the same date.": "Një turne njëditor duhet të fillojë dhe të përfundojë në të njëjtën datë.",
+  "Choose two or three playing days for this tournament type.": "Zgjidh dy ose tre ditë loje për këtë lloj turneu."
 }

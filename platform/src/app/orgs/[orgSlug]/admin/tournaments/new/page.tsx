@@ -16,7 +16,7 @@ type Props = {
 
 const TYPE_DESCRIPTION: Record<TournamentType, string> = {
   single_day: "Everything happens on one day — groups, knockouts and finals. The setup you already know.",
-  multi_day: "Played across several days, e.g. a weekend or a festival week. Set the hours for each day.",
+  multi_day: "Choose two or three playing days and set the hours for each.",
   weekly: "A league or cup played on set days each week across a season — one night or several.",
 };
 

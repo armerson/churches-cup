@@ -127,12 +127,12 @@ async function TournamentContent({ params }: Props) {
             </strong>
             <span className="muted text-sm">
               {t.tournamentType === "weekly" && t.entryFeeCents
-            ? <Text>{"deposit to hold your place"}</Text>
+            ? <Text>{"one-off deposit to secure your place"}</Text>
             : t.entryFeeCents ? <Text>{"per team"}</Text> : <Text>{"team entry"}</Text>}
             </span>
           </div>
           {t.tournamentType === "weekly" && (<div className="flex flex-col gap-1 text-sm mb-3">
-              {t.entryFeeCents > 0 && (<p className="text-xs muted"><Text>{"The deposit is non-refundable and is paid online when you register."}</Text></p>)}
+              {t.entryFeeCents > 0 && (<p className="text-xs muted"><Text>{"Each team pays this non-refundable deposit once when registering to secure its tournament place."}</Text></p>)}
               {t.matchFeeCents != null && t.matchFeeCents > 0 && (<p><strong>{formatMoney(t.matchFeeCents, t.region.currency)}</strong> <Text>{"per team, per game — paid on the night"}</Text></p>)}
             </div>)}
           {t.registrationClosesAt && (<p className="text-xs muted"><Text>{"Registration closes "}</Text>{formatDate(t.registrationClosesAt, "Date to be announced", t.schedule.timeZone)}

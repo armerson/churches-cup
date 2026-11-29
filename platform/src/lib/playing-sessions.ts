@@ -7,7 +7,7 @@ export type TournamentType = (typeof TOURNAMENT_TYPES)[number];
 
 export const TOURNAMENT_TYPE_LABEL: Record<TournamentType, string> = {
   single_day: "1-day tournament",
-  multi_day: "Multi-day tournament",
+  multi_day: "2–3-day tournament",
   weekly: "Weekly tournament",
 };
 
@@ -84,7 +84,11 @@ export function parsePlayingSessions(
   startsAt: string | null,
   endsAt: string | null,
 ): ParsedSessions {
-  if (type === "single_day") return { error: null, sessions: [], startsAt, endsAt };
+  if (type === "single_day") {
+    if ((startsAt && !isRealDate(startsAt)) || (endsAt && !isRealDate(endsAt))) return {error:"Choose valid tournament dates."};
+    if (endsAt && endsAt !== startsAt) return {error:"A 1-day tournament must start and finish on the same date."};
+    return { error: null, sessions: [], startsAt, endsAt };
+  }
 
   const starts = all(formData, "sessionStart");
   const ends = all(formData, "sessionEnd");
@@ -101,6 +105,7 @@ export function parsePlayingSessions(
   }
 
   if (type === "multi_day") {
+    if (sessions.length > 3) return { error: "Choose two or three playing days for this tournament type." };
     if (sessions.length < 2) return { error: "A multi-day tournament needs at least two playing days." };
     const dates = sessions.map((s) => s.sessionDate as string);
     if (new Set(dates).size !== dates.length) return { error: "Each playing day can only be listed once." };

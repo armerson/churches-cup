@@ -821,14 +821,18 @@
   "Deleting…": "Mažu…",
   "Delete tournament": "Smazat turnaj",
   "The season's end date is set automatically from the last game once you publish the fixtures.": "Datum konce sezóny se nastaví automaticky podle posledního zápasu, jakmile zveřejníte rozpis.",
-  "Entry deposit to hold a place (non-refundable; paid online when registering; blank or 0 for none)": "Záloha na rezervaci místa (nevratná; platí se online při registraci; prázdné nebo 0, pokud není)",
   "Match fee per team, per game (paid on the night; leave blank if none)": "Poplatek za tým a zápas (platí se na místě; nechte prázdné, pokud není)",
   "End date confirmed once the fixtures are published.": "Datum konce bude potvrzen po zveřejnění rozpisu.",
-  "deposit to hold your place": "záloha na rezervaci místa",
-  "The deposit is non-refundable and is paid online when you register.": "Záloha je nevratná a platí se online při registraci.",
   "per team, per game — paid on the night": "za tým a zápas — platí se na místě",
-  "{0} deposit": "Záloha {0}",
   "No deposit": "Bez zálohy",
   "{0} per game": "{0} za zápas",
-  "Weekly from": "Každý týden od"
+  "Weekly from": "Každý týden od",
+  "One-off deposit per team to secure a place (non-refundable; paid online at registration; blank or 0 for none)": "Jednorázová záloha za tým k zajištění místa (nevratná; placená online při registraci; prázdné nebo 0, pokud se nevyžaduje)",
+  "one-off deposit to secure your place": "jednorázová záloha k zajištění místa",
+  "Each team pays this non-refundable deposit once when registering to secure its tournament place.": "Každý tým zaplatí tuto nevratnou zálohu pouze jednou při registraci, aby si zajistil místo v turnaji.",
+  "{0} one-off deposit": "{0} jednorázová záloha",
+  "2–3-day tournament": "Turnaj na 2–3 dny",
+  "Choose two or three playing days and set the hours for each.": "Vyberte dva nebo tři hrací dny a nastavte časy pro každý z nich.",
+  "A 1-day tournament must start and finish on the same date.": "Jednodenní turnaj musí začít i skončit ve stejný den.",
+  "Choose two or three playing days for this tournament type.": "Pro tento typ turnaje vyberte dva nebo tři hrací dny."
 }

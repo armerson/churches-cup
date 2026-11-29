@@ -101,3 +101,10 @@ test("every session needs valid times that finish after they start; fully blank 
   assert.equal(r.error, null);
   assert.equal(r.sessions.length, 1);
 });
+
+test("creation choices keep one-day dates on one day and multi-day events to two or three playing days", () => {
+  assert(ps.parsePlayingSessions("single_day",new FormData(),"2027-06-12","2027-06-13").error);
+  const days=n=>form(Array.from({length:n},(_,i)=>["2027-06-"+(12+i),"09:00","17:00"]),"sessionDate");
+  assert.equal(ps.parsePlayingSessions("multi_day",days(3),null,null).error,null);
+  assert(ps.parsePlayingSessions("multi_day",days(4),null,null).error);
+});

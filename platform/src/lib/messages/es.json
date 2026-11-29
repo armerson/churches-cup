@@ -821,14 +821,18 @@
   "Deleting…": "Eliminando…",
   "Delete tournament": "Eliminar torneo",
   "The season's end date is set automatically from the last game once you publish the fixtures.": "La fecha de fin de temporada se fija automáticamente con el último partido al publicar el calendario.",
-  "Entry deposit to hold a place (non-refundable; paid online when registering; blank or 0 for none)": "Depósito para reservar plaza (no reembolsable; se paga en línea al inscribirse; en blanco o 0 si no hay)",
   "Match fee per team, per game (paid on the night; leave blank if none)": "Cuota por equipo y partido (se paga el mismo día; en blanco si no hay)",
   "End date confirmed once the fixtures are published.": "La fecha de fin se confirmará al publicar el calendario.",
-  "deposit to hold your place": "de depósito para reservar tu plaza",
-  "The deposit is non-refundable and is paid online when you register.": "El depósito no es reembolsable y se paga en línea al inscribirte.",
   "per team, per game — paid on the night": "por equipo y partido, se paga el mismo día",
-  "{0} deposit": "{0} de depósito",
   "No deposit": "Sin depósito",
   "{0} per game": "{0} por partido",
-  "Weekly from": "Semanal desde el"
+  "Weekly from": "Semanal desde el",
+  "One-off deposit per team to secure a place (non-refundable; paid online at registration; blank or 0 for none)": "Depósito único por equipo para asegurar una plaza (no reembolsable; pago en línea al inscribirse; vacío o 0 si no se requiere)",
+  "one-off deposit to secure your place": "depósito único para asegurar tu plaza",
+  "Each team pays this non-refundable deposit once when registering to secure its tournament place.": "Cada equipo paga este depósito no reembolsable una sola vez al inscribirse para asegurar su plaza en el torneo.",
+  "{0} one-off deposit": "{0} de depósito único",
+  "2–3-day tournament": "Torneo de 2–3 días",
+  "Choose two or three playing days and set the hours for each.": "Elige dos o tres días de juego y establece los horarios de cada uno.",
+  "A 1-day tournament must start and finish on the same date.": "Un torneo de un día debe empezar y terminar en la misma fecha.",
+  "Choose two or three playing days for this tournament type.": "Elige dos o tres días de juego para este tipo de torneo."
 }
