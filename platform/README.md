@@ -35,6 +35,23 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
+## Tournament date and timings
+
+Organisers can edit **Date & timings** at the top of a tournament workspace:
+start/end dates, overall event start/finish, group and knockout start dates/times,
+and separate match lengths and turnaround gaps for each stage. The plan is saved
+in the existing `tournaments.settings.schedule` JSON; it preserves branding and
+other settings and uses the existing authenticated/RLS update path. No migration
+is required. Saving a plan never moves already-generated fixtures. Generate
+fixtures, choose pitches, then apply each stage's scheduling tool, which uses
+the saved plan as its defaults. Values can be overridden for an individual pass.
+
+The tournament overview and match centre show a prominent date/timing summary;
+discovery cards show the event window, and each match shows its actual kickoff
+and known finish time even when no pitch has been assigned. Missing values are
+explicitly marked as unconfirmed. All displayed and entered times are UK time;
+schedulers convert those wall times to UTC using Europe/London, including BST.
+
 ## Tournament photography
 
 The app uses supplied tournament photos, exported as 1920px-wide WebP images

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { DEFAULT_SCHEDULE, type TournamentSchedule } from "@/lib/tournament-schedule";
 import { bulkScheduleGroups, type FormState } from "../../actions";
 import type { Pitch } from "@/lib/tournaments";
 
@@ -12,12 +13,14 @@ export function ScheduleGroupsForm({
   tournamentSlug,
   groupLabels,
   pitches,
+  schedule = DEFAULT_SCHEDULE,
 }: {
   tournamentId: string;
   orgSlug: string;
   tournamentSlug: string;
   groupLabels: string[];
   pitches: Pitch[];
+  schedule?: TournamentSchedule;
 }) {
   const boundAction = bulkScheduleGroups.bind(
     null,
@@ -45,6 +48,7 @@ export function ScheduleGroupsForm({
       className="flex flex-col gap-3 rounded border border-zinc-200 p-3"
     >
       <p className="text-sm font-medium">Schedule group games</p>
+      <p className="text-xs muted">All dates and times are UK time. Change the values below for this scheduling pass.</p>
       <div className="flex flex-wrap items-end gap-2 text-sm">
         <label className="flex flex-col gap-1">
           Match length (min)
@@ -52,7 +56,7 @@ export function ScheduleGroupsForm({
             name="matchMinutes"
             type="number"
             min={1}
-            defaultValue={20}
+            defaultValue={schedule.groupMatchMinutes}
             required
             className="w-24 rounded border border-zinc-300 px-2 py-1"
           />
@@ -63,7 +67,7 @@ export function ScheduleGroupsForm({
             name="gapMinutes"
             type="number"
             min={0}
-            defaultValue={5}
+            defaultValue={schedule.groupGapMinutes}
             required
             className="w-24 rounded border border-zinc-300 px-2 py-1"
           />
@@ -73,6 +77,7 @@ export function ScheduleGroupsForm({
           <input
             name="startAt"
             type="datetime-local"
+            defaultValue={schedule.groupStartAt}
             required
             className="rounded border border-zinc-300 px-2 py-1"
           />

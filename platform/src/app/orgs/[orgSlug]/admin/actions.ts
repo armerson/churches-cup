@@ -16,8 +16,39 @@ import { allGroupsComplete, getGroupPositionEntrants } from "@/lib/progression";
 import { isOrgAdmin } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getTournamentAudienceUserIds, sendPushToUsers } from "@/lib/push";
+import { parseScheduleForm, parseUKDateTime } from "@/lib/tournament-schedule";
 
 export type FormState = { error: string | null };
+
+export async function saveTournamentSchedule(
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  _previous: { error: string | null; saved: boolean },
+  formData: FormData,
+): Promise<{ error: string | null; saved: boolean }> {
+  if (!(await canManageTournament(tournamentId, orgSlug, tournamentSlug)))
+    return { error: "You do not have permission to edit this tournament.", saved: false };
+  const parsed = parseScheduleForm(formData);
+  if (parsed.error !== null) return { error: parsed.error, saved: false };
+  const supabase = await createClient();
+  const { data, error: readError } = await supabase.from("tournaments")
+    .select("settings").eq("id", tournamentId).single();
+  if (readError || !data) return { error: "Could not load the tournament settings. Please try again.", saved: false };
+  const settings = data.settings && typeof data.settings === "object" && !Array.isArray(data.settings) ? data.settings : {};
+  const { error } = await supabase.from("tournaments").update({
+    starts_at: parsed.data.startsAt, ends_at: parsed.data.endsAt,
+    settings: { ...settings, schedule: parsed.data.schedule },
+  }).eq("id", tournamentId).select("id").single();
+  if (error) return { error: "Could not save the date and timings. Please try again.", saved: false };
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+  revalidatePath(`/tournaments/${orgSlug}/${tournamentSlug}`, "layout");
+  revalidatePath("/tournaments");
+  revalidatePath("/matchday");
+  revalidatePath("/");
+  return { error: null, saved: true };
+}
 
 // Service-role writes must authorize the specific tournament, rather than
 // trusting an admin role for an unrelated organisation supplied by the caller.
@@ -633,7 +664,8 @@ export async function bulkScheduleGroups(
   if (gapMinutes < 0)
     return { error: "Gap between matches can't be negative." };
   if (!startAtRaw) return { error: "Choose a start time for group games." };
-  const startAt = new Date(startAtRaw);
+  const startAt = parseUKDateTime(startAtRaw);
+  if (!startAt) return { error: "Choose a valid UK start time, outside the clock-change hour." };
 
   const fixtures = await getFixtures(tournamentId);
   const groupLabels = [
@@ -700,7 +732,8 @@ export async function bulkScheduleLeague(
   if (gapMinutes < 0) return { error: "Gap between matches can't be negative." };
   if (matchdayIntervalDays <= 0) return { error: "Days between matchdays must be positive." };
   if (!startAtRaw) return { error: "Choose the first matchday's kickoff time." };
-  const startAt = new Date(startAtRaw);
+  const startAt = parseUKDateTime(startAtRaw);
+  if (!startAt) return { error: "Choose a valid UK start time, outside the clock-change hour." };
 
   const pitchIds = formData.getAll("pitchIds").map(String).filter(Boolean);
   if (pitchIds.length === 0) return { error: "Choose at least one pitch." };
@@ -746,7 +779,8 @@ export async function bulkScheduleKnockouts(
   if (gapMinutes < 0)
     return { error: "Gap between matches can't be negative." };
   if (!startAtRaw) return { error: "Choose a start time for knockout games." };
-  const startAt = new Date(startAtRaw);
+  const startAt = parseUKDateTime(startAtRaw);
+  if (!startAt) return { error: "Choose a valid UK start time, outside the clock-change hour." };
 
   const pitchIds = formData.getAll("pitchIds").map(String).filter(Boolean);
   if (pitchIds.length === 0) {

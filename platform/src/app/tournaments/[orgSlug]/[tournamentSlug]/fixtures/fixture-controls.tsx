@@ -1,4 +1,5 @@
 "use client";
+import { formatUKDateTime } from "@/lib/tournament-schedule";
 
 import { useActionState, useState } from "react";
 import {
@@ -120,17 +121,6 @@ export function FixtureControls({
   );
 }
 
-// datetime-local wants "YYYY-MM-DDTHH:mm" in LOCAL time, not the ISO
-// string (UTC) scheduledAt is stored as — converting with the viewer's
-// own timezone via the Date object's local getters, same as the browser
-// would show it.
-function toDatetimeLocalValue(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 function ScheduleForm({
   fixtureId,
   pitches,
@@ -172,7 +162,7 @@ function ScheduleForm({
       action={formAction}
       className="flex flex-wrap items-center gap-1 text-xs"
     >
-      <span className="text-zinc-400">Pitch/time:</span>
+      <span className="text-zinc-400">Pitch/time (UK):</span>
       <select
         name="pitchId"
         defaultValue={currentPitchId ?? ""}
@@ -188,7 +178,7 @@ function ScheduleForm({
       <input
         name="scheduledAt"
         type="datetime-local"
-        defaultValue={toDatetimeLocalValue(currentScheduledAt)}
+        defaultValue={formatUKDateTime(currentScheduledAt)}
         className="rounded border border-zinc-300 px-1 py-0.5"
       />
       <input

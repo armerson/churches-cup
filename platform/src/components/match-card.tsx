@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { FixtureWithTeams } from "@/lib/fixtures";
 import { TeamCrest, StatusBadge } from "./ui";
+import { Icon } from "./icons";
 export function kickoffLabel(iso: string | null) {
   return iso
     ? new Date(iso).toLocaleString("en-GB", {
@@ -67,7 +68,14 @@ export function MatchCard({
             : f.round || f.competitionName}
           {mine ? " · Your team" : ""}
         </span>
-        <span>{f.pitchName || kickoffLabel(f.scheduledAt)}</span>
+        <span>{f.pitchName || "Pitch TBC"}</span>
+      </div>
+      <div className="match-kickoff">
+        <Icon name="clock" />
+        <span>{f.scheduledAt ? <time dateTime={f.scheduledAt}>{kickoffLabel(f.scheduledAt)}</time> : "Kick-off TBC"}
+          {finishLabel(f.scheduledAt, f.durationMinutes) && <> – {finishLabel(f.scheduledAt, f.durationMinutes)}</>}
+          <small>UK time</small>
+        </span>
       </div>
       <div className="match-scoreboard">
         <div className={`match-team ${winner === 1 ? "winner" : ""}`}>
@@ -108,20 +116,11 @@ export function MatchCard({
           </strong>
         </div>
       </div>
-      {(f.pitchName ||
-        pens ||
+      {(pens ||
         s?.scorers1.length ||
         s?.scorers2.length ||
         s?.status === "disputed") && (
         <div className="match-details stack !gap-2">
-          {f.pitchName && (
-            <span>
-              {kickoffLabel(f.scheduledAt)}
-              {finishLabel(f.scheduledAt, f.durationMinutes) && (
-                <> – {finishLabel(f.scheduledAt, f.durationMinutes)}</>
-              )}
-            </span>
-          )}
           {pens && (
             <span>
               Penalties: {s!.penScore1}–{s!.penScore2}

@@ -1,3 +1,4 @@
+import { TournamentSchedule } from "@/components/tournament-schedule";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -59,6 +60,7 @@ async function TournamentContent({ params }: Props) {
           )}
         </div>
       </TournamentHero>
+      <TournamentSchedule startsAt={t.startsAt} endsAt={t.endsAt} schedule={t.schedule} />
       <TournamentTabs base={base} active="overview" />
       <div className="two-column">
         <div className="stack">

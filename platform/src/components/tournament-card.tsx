@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { DiscoverableTournament } from "@/lib/tournaments";
 import { Icon } from "./icons";
-import { formatDate, StatusBadge } from "./ui";
+import { StatusBadge } from "./ui";
+import { DEFAULT_SCHEDULE, tournamentDateLabel, tournamentTimeLabel } from "@/lib/tournament-schedule";
 export function TournamentCard({
   tournament: t,
 }: {
@@ -32,13 +33,14 @@ export function TournamentCard({
         <div className="inline-meta">
           <span>
             <Icon name="calendar" />
-            {formatDate(t.startsAt)}
+            {tournamentDateLabel(t.startsAt, t.endsAt)}
           </span>
           <span>
             <Icon name="pin" />
             {t.venueName}
           </span>
         </div>
+        <p className="tournament-card-time"><Icon name="clock" />{tournamentTimeLabel(t.schedule ?? DEFAULT_SCHEDULE, !!t.endsAt && t.endsAt !== t.startsAt)}<span>UK time</span></p>
         <div className="card-bottom">
           <span>
             {t.entryFeeCents
