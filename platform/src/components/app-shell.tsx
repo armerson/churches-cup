@@ -8,6 +8,7 @@ const publicNav: { href: string; label: string; icon: IconName }[] = [
   { href: "/", label: "Home", icon: "home" },
   { href: "/tournaments", label: "Tournaments", icon: "trophy" },
   { href: "/matchday", label: "Matchday", icon: "ball" },
+  { href: "/community", label: "Community", icon: "bell" },
   { href: "/teams", label: "My teams", icon: "users" },
 ];
 export function AppShell({ children }: { children: React.ReactNode }) {

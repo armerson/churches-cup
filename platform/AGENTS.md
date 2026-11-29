@@ -324,7 +324,7 @@ next starts:
    `testimony`/`ministry` posts carry real safeguarding weight, so the
    authorization rules needed to exist and be proven before anyone
    could see a "post" button.
-2. Community tab, read-only (not started).
+2. **Community tab, read-only (done)** — see below.
 3. Posting + reactions + comments, admins first then teams (not started).
 4. Team profiles — badges, bio, tournament history, follow (not started).
 5. Polls UI, then testimonies/ministry as their own moderated flow
@@ -389,6 +389,26 @@ next starts:
   `UPDATE` on `reports` failing on the missing GRANT (not just RLS),
   and a blocked relationship staying invisible and undeletable by the
   blocked party.
+
+## What step 2 actually built
+
+- `lib/community.ts`'s `getCommunityFeed()` — a plain `select * from
+  posts order by created_at desc limit 50` with no "which orgs is this
+  user in" logic at all: `posts`' own RLS already restricts each row to
+  orgs the caller actually participates in (or their own post, or a
+  moderator's org), so the query just asks for everything and lets
+  Postgres filter it, the same pattern every other RLS-respecting read
+  in this app uses. A signed-out visitor has no `anon` grant on `posts`
+  at all, so the query errors — caught and treated as "no posts", same
+  convention as `lib/notices.ts`.
+- `/community` — read-only feed, added to `AppShell`'s nav (desktop +
+  mobile bottom bar). No posting/reacting/commenting UI yet (step 3).
+- **Open design question, not yet decided**: visibility is still
+  org-wide (see step 1's note) — a post tagged to one tournament is
+  still visible to anyone participating in ANY tournament at that org,
+  `tournament_id` only labels it for display. Revisit when posting
+  exists and it's possible to judge whether that leakage actually
+  matters in practice.
 
 # Security model — read this before touching auth or payments
 
