@@ -309,6 +309,87 @@ so nothing could ever show a finish time, only a kickoff. Now:
   confirming Postgres really does accumulate column grants rather than
   needing the full list restated.
 
+# Community platform (year-round engagement, not just tournament days)
+
+A new pillar alongside tournaments: announcements, photos, team-
+generated updates, polls, reactions, comments, testimonies/ministry
+content, with moderation/reporting/blocking from day one — deliberately
+**no unrestricted private messaging** (not built, not planned here).
+Being built in explicit stages, each independently verified before the
+next starts:
+
+1. **Schema + moderation foundation (done, `20261129210000_community_
+   foundation.sql`)** — no UI/lib code yet, on purpose. This is the
+   first content in the app any non-admin can freely publish, and
+   `testimony`/`ministry` posts carry real safeguarding weight, so the
+   authorization rules needed to exist and be proven before anyone
+   could see a "post" button.
+2. Community tab, read-only (not started).
+3. Posting + reactions + comments, admins first then teams (not started).
+4. Team profiles — badges, bio, tournament history, follow (not started).
+5. Polls UI, then testimonies/ministry as their own moderated flow
+   (not started; schema already supports both).
+6. Deliberately NOT building yet: adult player recruitment, friendly-
+   match discovery, tournament-specific sub-communities — flagged as
+   future scope in the brief, not stubbed here.
+
+## What step 1 actually built
+
+- **`is_org_participant(org_id)`** (SECURITY DEFINER) — the community's
+  access gate: any existing membership role, OR a user who manages a
+  team registered in one of that org's tournaments. Broader than
+  `has_org_role()` on purpose — ordinary team managers/players are
+  exactly who should be able to post here, not just organisers.
+- **`posts`** — `post_type` one of `announcement`, `tournament_update`,
+  `photo`, `team_update`, `testimony`, `ministry`, `poll`; `status` one
+  of `published`, `pending_review`, `removed`. **No authenticated-role
+  INSERT or UPDATE grant on this table at all** — every write with a
+  business rule to enforce goes through a SECURITY DEFINER function
+  instead, same reasoning as `register_team_for_tournament()`/
+  `submit_score()`:
+  - `create_post(...)` — re-checks `is_org_participant()`; restricts
+    `announcement`/`tournament_update` to an org/tournament admin;
+    **forces `testimony`/`ministry` to `pending_review` unconditionally,
+    even for a moderator's own post** — the one content type sensitive
+    enough that nobody self-publishes it outright. Also creates a
+    `polls`/`poll_options` row atomically when `post_type = 'poll'`.
+  - `moderate_post(post_id, status)` / `moderate_comment(comment_id,
+    status)` — admin-only (`has_org_role` on the post's own `org_id`),
+    the only path to `removed` or approving a `pending_review` post.
+  - `resolve_report(report_id, status)` — admin-only, the only path to
+    closing a report; `reports` itself has no authenticated UPDATE
+    grant either.
+  - `cast_poll_vote(poll_id, option_id)` — one vote per user per poll
+    (upserts rather than erroring on a changed vote); refuses a vote on
+    a poll whose post isn't `published`.
+  - `get_poll_tally(poll_id)` — aggregated counts only; `poll_votes`
+    itself is RLS'd so an ordinary participant can only ever SELECT
+    their own vote row, never see who voted for what.
+- **`comments`**, **`reactions`** — plain RLS-gated INSERT/DELETE (no
+  business-rule nuance beyond "is this your own row, on a post you can
+  see"), so unlike posts these DO have ordinary authenticated grants.
+  A post's own visibility rules (published + `is_org_participant`, or
+  moderator) gate whether you can comment/react on it at all.
+- **`reports`** — any participant can file one (`org_id`,
+  `reporter_user_id = auth.uid()`); only an org/tournament admin can see
+  or resolve one, and resolving is function-only (see above).
+- **`blocks`** — a *preference*, not a security boundary (blocked
+  content isn't secret — see the comment in the migration). Fully
+  private to the blocker; filtering a blocked user's content out of a
+  feed is the app layer's job once that UI exists, the same
+  convenience-layer convention as `lib/orgs.ts`'s `isOrgAdmin()`.
+- **Verified locally**, same discipline as every migration here, with a
+  three-user scenario (an org admin, a team manager with a real
+  registration, and a total outsider) covering: who can post what type,
+  testimonies always landing in review even for the admin, who can see
+  a `pending_review` post, cross-org/outsider rejection on posting,
+  commenting, reacting, voting and reporting, a changed poll vote not
+  duplicating, `poll_votes` staying hidden from other participants
+  despite the tally function working, a non-moderator's raw SQL
+  `UPDATE` on `reports` failing on the missing GRANT (not just RLS),
+  and a blocked relationship staying invisible and undeletable by the
+  blocked party.
+
 # Security model — read this before touching auth or payments
 
 **Row Level Security is the real authorization boundary. Anything in the
@@ -428,7 +509,10 @@ without exposing a parent/manager's personal details — see
 `registrations`, `rosters`, `payments`, `fixtures`, `scores`, `notices`,
 `audit_log`. Later migrations add: `bracket_stages` (knockout bracket
 progression state, `20261127220000`), `webhook_events` (Stripe idempotency,
-`20261127240000`).
+`20261127240000`), `push_subscriptions` (`20261129100000`), `promotions`
+(`20261129150000`), and the community platform's `posts`, `comments`,
+`reactions`, `polls`, `poll_options`, `poll_votes`, `reports`, `blocks`
+(`20261129210000` — see "Community platform" above).
 
 **Registration lifecycle**: `pending` → (`confirmed` directly for a free
 tournament, or `reserved` while a paid tournament's Checkout Session is
