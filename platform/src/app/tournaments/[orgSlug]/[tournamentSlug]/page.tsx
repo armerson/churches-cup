@@ -4,7 +4,7 @@ import { formatMoney } from "@/lib/regions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getTournamentBySlug, getRegistrationCount, getMyRegisteredTeamIds, } from "@/lib/tournaments";
+import { getTournamentBySlug, getRegistrationCount, getMyRegisteredTeamIds, hasTournamentFixtures, } from "@/lib/tournaments";
 import { getCurrentUser } from "@/lib/auth";
 import { getMyTeams } from "@/lib/teams";
 import { getMyRegistrationsForTournament } from "@/lib/rosters";
@@ -29,6 +29,8 @@ async function TournamentContent({ params }: Props) {
     const t = await getTournamentBySlug(orgSlug, tournamentSlug);
     if (!t)
         notFound();
+    const provisional = t.leagueSetup?.kind === "undecided" || t.leagueSetup?.status === "provisional";
+    const showStructureNotice = provisional && !(await hasTournamentFixtures(t.id));
     const base = `/tournaments/${orgSlug}/${tournamentSlug}`;
     return (<>
       <TournamentHero name={t.name} orgName={t.orgName} status={t.status} branding={t.branding}>
@@ -48,6 +50,7 @@ async function TournamentContent({ params }: Props) {
         </div>
       </TournamentHero>
       <TournamentSchedule startsAt={t.startsAt} endsAt={t.endsAt} schedule={t.schedule}/>
+      {showStructureNotice && <p className="notice"><Text>{"Competition structure to be confirmed. The organiser will finalise the format after registration."}</Text></p>}
       <TournamentTabs base={base} active="overview"/>
       <div className="two-column">
         <div className="stack">

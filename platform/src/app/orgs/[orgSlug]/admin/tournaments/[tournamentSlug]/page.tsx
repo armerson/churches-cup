@@ -54,7 +54,7 @@ async function AdminContent({ params }: Props) {
     const [fixtures, notices, entrants] = await Promise.all([
         getFixtures(tournament.id),
         getNotices(tournament.id),
-        tournament.tournamentType === "weekly" ? getConfirmedEntrants(tournament.id) : Promise.resolve([]),
+        getConfirmedEntrants(tournament.id),
     ]);
     const groupLabels = [
         ...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null)),

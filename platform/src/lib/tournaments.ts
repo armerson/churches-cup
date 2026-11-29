@@ -59,7 +59,7 @@ export async function getTournamentBySlug(
     : data.organisations;
 
   return {
-    leagueSetup: readLeagueSetup(data.settings),
+    leagueSetup: data.settings && typeof data.settings === "object" && "leagueSetup" in data.settings ? readLeagueSetup(data.settings) : undefined,
     branding: readBranding(data.settings),
     schedule: readSchedule(data.settings),
     region: readRegion(data.settings),
@@ -400,4 +400,14 @@ export async function getConfirmedEntrants(tournamentId:string):Promise<Confirme
  const {data,error}=await db.from("registrations").select("id,teams(name)").eq("tournament_id",tournamentId).eq("status","confirmed").order("created_at");
  if(error)throw new Error("Could not load confirmed teams.");
  return (data??[]).map(row=>({id:row.id,name:(Array.isArray(row.teams)?row.teams[0]:row.teams)?.name??"Team"}));
+}
+
+// Only used for the provisional public notice. Existing fixture rows are the
+// source of truth for competitions generated through either league or knockout tools.
+export async function hasTournamentFixtures(tournamentId: string): Promise<boolean> {
+  const db = await createClient();
+  const { data, error } = await db.from("fixtures").select("id")
+    .eq("tournament_id", tournamentId).limit(1).maybeSingle();
+  if (error) throw new Error("Could not check tournament fixtures.");
+  return data !== null;
 }

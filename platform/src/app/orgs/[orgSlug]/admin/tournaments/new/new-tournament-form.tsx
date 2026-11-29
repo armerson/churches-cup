@@ -184,7 +184,7 @@ export function NewTournamentForm({ orgSlug, templates, defaults = DEFAULT_OFFIC
         </label>
       </fieldset>
 
-      {tournamentType === "weekly" && <LeagueSetupFields orgSlug={orgSlug}/>}
+      <LeagueSetupFields orgSlug={orgSlug}/>
       {tournamentType !== "single_day" && (<SessionsFieldset orgSlug={orgSlug} tournamentType={tournamentType}/>)}
 
       <fieldset className="stack">

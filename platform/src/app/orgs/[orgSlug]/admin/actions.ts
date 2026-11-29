@@ -218,7 +218,7 @@ export async function createTournament(
   const matchFeeCents = matchFeeRaw ? Math.round(Number.parseFloat(matchFeeRaw) * 100) : null;
   if (matchFeeCents != null && matchFeeCents > 99999999)
     return { error: "Match fee must be a valid amount.", values };
-  const leagueSetup = tournamentType === "weekly" ? parseLeagueSetup(formData) : null;
+  const leagueSetup = parseLeagueSetup(formData);
   if (leagueSetup?.error) return {error:leagueSetup.error,values};
   const parsedSessions = parsePlayingSessions(tournamentType, formData, startsAt, endsAt);
   if (parsedSessions.error !== null) {
@@ -956,8 +956,9 @@ export async function generateGroupFixtures(
   }
 
   let groups: string[][];
+  let confirmedSettings: Record<string,unknown> | null = null;
   let labels: string[];
-  if (tournament?.tournamentType === "weekly") {
+  if (tournament?.tournamentType === "weekly" || formData.has("leagueKind")) {
     const parsed=parseLeagueSetup(formData);
     if(parsed.error !== null)return {error:parsed.error};
     const assigned=assignLeagueTeams(registrations.map(r=>r.id as string),parsed.data,formData);
@@ -966,8 +967,7 @@ export async function generateGroupFixtures(
     const {data:row,error:settingsError}=await supabase.from("tournaments").select("settings").eq("id",tournamentId).single();
     if(settingsError||!row)return {error:"Could not load the tournament settings. Please try again."};
     const settings=row.settings&&typeof row.settings==="object"&&!Array.isArray(row.settings)?row.settings:{};
-    const {error:saveError}=await supabase.from("tournaments").update({settings:{...settings,leagueSetup:parsed.data}}).eq("id",tournamentId).select("id").single();
-    if(saveError)return {error:"Could not save the league structure."};
+    confirmedSettings={...settings,leagueSetup:{...parsed.data,status:"confirmed"}};
   } else {
     if(!Number.isInteger(Number(groupCountRaw))||groupCount<1||groupCount>26)return {error:"Choose between 1 and 26 groups."};
     if(registrations.length<groupCount*2)return {error:"Every group or division needs at least two confirmed teams."};
@@ -1002,6 +1002,11 @@ export async function generateGroupFixtures(
 
   if (insertError) {
     return { error: insertError.message };
+  }
+
+  if (confirmedSettings) {
+    const {error:saveError}=await supabase.from("tournaments").update({settings:confirmedSettings}).eq("id",tournamentId).select("id").single();
+    if(saveError)return {error:"Fixtures were generated, but the structure could not be confirmed. Refresh the organiser page before continuing."};
   }
 
   redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
