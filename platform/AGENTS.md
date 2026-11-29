@@ -325,7 +325,7 @@ next starts:
    authorization rules needed to exist and be proven before anyone
    could see a "post" button.
 2. **Community tab, read-only (done)** — see below.
-3. Posting + reactions + comments, admins first then teams (not started).
+3. **Posting + reactions + comments (done)** — see below.
 4. Team profiles — badges, bio, tournament history, follow (not started).
 5. Polls UI, then testimonies/ministry as their own moderated flow
    (not started; schema already supports both).
@@ -406,9 +406,55 @@ next starts:
 - **Open design question, not yet decided**: visibility is still
   org-wide (see step 1's note) — a post tagged to one tournament is
   still visible to anyone participating in ANY tournament at that org,
-  `tournament_id` only labels it for display. Revisit when posting
-  exists and it's possible to judge whether that leakage actually
-  matters in practice.
+  `tournament_id` only labels it for display. Revisited below now
+  posting exists, and still left open deliberately.
+
+## What step 3 actually built
+
+Posting, reacting and commenting, plus the minimal moderation controls
+a `pending_review`/reported post actually needs to not be a dead end.
+All business-rule authorization still lives in the SQL functions from
+step 1 — every action in `app/community/actions.ts` is thin
+form-to-RPC/RLS-respecting-query plumbing, nothing re-implements a rule
+the database already enforces.
+
+- `lib/community.ts` — `getCommunityFeed()` now also fetches
+  reactions + comments for the fetched post ids in two more queries
+  (not per-post — `reactions`/`comments` are small enough that this
+  stays cheap) and assembles per-post reaction counts, the viewer's own
+  reaction, and a `comments` array. Added `getPostableOrgs()` (every
+  org a "New post" form should offer — membership OR a registered
+  team, mirroring `is_org_participant()`) and `getMyPostableTeams()`
+  (for "post as this team").
+- `app/community/actions.ts` — `createPostAction` (thin wrapper around
+  `create_post()`), `reactToPost`/`removeReaction` (upsert/delete on
+  `reactions`), `addComment`/`deleteComment`, `moderatePostAction`
+  (wraps `moderate_post()` — approve a pending post or remove/restore
+  a published one), `fileReport` (looks up the post's `org_id`, then a
+  plain RLS-gated insert into `reports`).
+- `app/community/new-post-form.tsx` — the type dropdown only shows
+  `announcement`/`tournament_update` at all if the viewer moderates
+  *some* org (a UI convenience, not the real gate — `create_post()`
+  re-checks per the actually-selected org regardless, same as every
+  other "what the form offers isn't the security boundary" case in
+  this app). Switches between a title/body/image form and a
+  question/options form when `postType === 'poll'`.
+- `app/community/post-controls.tsx` — `ReactionBar` (👍/🙏/🎉, each a
+  tiny bound-action form, not client-side state — consistent with this
+  app's established "redirect after mutation" convention rather than
+  optimistic UI), `CommentSection` (a `<details>` disclosure, delete
+  visible to the comment's author or an org moderator),
+  `ModerationControls` (approve/remove a pending post; remove/restore a
+  published one — only rendered when `post.isModerator` is true for
+  that post's own org), `ReportButton` (a reason field behind a
+  disclosure).
+- **Deliberately NOT built this slice**: a dedicated reports-review
+  queue page (`resolve_report()` exists and works — verified in step
+  1 — but nothing in the UI calls it yet; a moderator currently has to
+  go straight to removing a reported post via `ModerationControls`
+  rather than triaging a reports list first). Polls have no voting UI
+  yet either (`cast_poll_vote()`/`get_poll_tally()` exist, unused) —
+  that's step 5. Team profiles (step 4) are next.
 
 # Security model — read this before touching auth or payments
 

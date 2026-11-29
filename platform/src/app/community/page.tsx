@@ -1,6 +1,14 @@
 import { Suspense } from "react";
-import { getCommunityFeed, type CommunityPost } from "@/lib/community";
+import {
+  getCommunityFeed,
+  getPostableOrgs,
+  getMyPostableTeams,
+  type CommunityPost,
+} from "@/lib/community";
+import { getCurrentUser } from "@/lib/auth";
 import { PageHeading, Skeleton, EmptyState } from "@/components/ui";
+import { NewPostForm } from "./new-post-form";
+import { ReactionBar, CommentSection, ModerationControls, ReportButton } from "./post-controls";
 
 const POST_TYPE_LABEL: Record<string, string> = {
   announcement: "Announcement",
@@ -22,7 +30,8 @@ function postDate(iso: string): string {
   });
 }
 
-function PostCard({ post }: { post: CommunityPost }) {
+function PostCard({ post, myUserId }: { post: CommunityPost; myUserId: string | null }) {
+  const isAuthor = myUserId != null && myUserId === post.authorUserId;
   return (
     <li className="card community-post">
       <div className="flex flex-wrap items-center gap-2 text-xs muted">
@@ -31,6 +40,8 @@ function PostCard({ post }: { post: CommunityPost }) {
         {post.tournamentName && <span>· {post.tournamentName}</span>}
         {post.authorTeamName && <span>· {post.authorTeamName}</span>}
         <span>· {postDate(post.createdAt)}</span>
+        {post.status === "pending_review" && <span className="text-amber-600">· Pending review</span>}
+        {post.status === "removed" && <span className="text-red-600">· Removed</span>}
       </div>
       {post.title && <h3>{post.title}</h3>}
       {post.imageUrl && (
@@ -38,6 +49,16 @@ function PostCard({ post }: { post: CommunityPost }) {
         <img src={post.imageUrl} alt="" className="community-post-image" />
       )}
       {post.body && <p>{post.body}</p>}
+      {post.status === "published" && (
+        <>
+          <ReactionBar postId={post.id} counts={post.reactionCounts} myReaction={post.myReaction} />
+          <CommentSection postId={post.id} comments={post.comments} myUserId={myUserId} isModerator={post.isModerator} />
+        </>
+      )}
+      <div className="flex items-center justify-between">
+        {post.status !== "pending_review" && !isAuthor && myUserId && <ReportButton postId={post.id} />}
+        {post.isModerator && <ModerationControls postId={post.id} status={post.status} />}
+      </div>
     </li>
   );
 }
@@ -51,30 +72,36 @@ export default function CommunityPage() {
         description="Announcements, tournament updates and news from Ambassadors — year-round, not just on matchday."
       />
       <Suspense fallback={<Skeleton cards={4} />}>
-        <CommunityFeed />
+        <CommunityContent />
       </Suspense>
     </main>
   );
 }
 
-async function CommunityFeed() {
-  const posts = await getCommunityFeed();
-
-  if (posts.length === 0) {
-    return (
-      <EmptyState
-        icon="bell"
-        title="Nothing here yet"
-        description="Announcements and updates from your tournaments will appear here. Sign in and join a team to see your organisation's community."
-      />
-    );
-  }
+async function CommunityContent() {
+  const [posts, orgs, teams, user] = await Promise.all([
+    getCommunityFeed(),
+    getPostableOrgs(),
+    getMyPostableTeams(),
+    getCurrentUser(),
+  ]);
 
   return (
-    <ul className="flex flex-col gap-3">
-      {posts.map((post) => (
-        <PostCard key={post.id} post={post} />
-      ))}
-    </ul>
+    <div className="flex flex-col gap-4">
+      <NewPostForm orgs={orgs} teams={teams} />
+      {posts.length === 0 ? (
+        <EmptyState
+          icon="bell"
+          title="Nothing here yet"
+          description="Announcements and updates from your tournaments will appear here. Sign in and join a team to see your organisation's community."
+        />
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {posts.map((post) => (
+            <PostCard key={post.id} post={post} myUserId={user?.id ?? null} />
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
