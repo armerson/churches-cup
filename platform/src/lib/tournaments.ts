@@ -18,6 +18,7 @@ export type TournamentDetail = {
   websiteRegistrationOpensAt: string | null;
   appRegistrationOpensAt: string | null;
   isPublic: boolean;
+  suppressPublicResults: boolean;
   orgName: string;
 };
 
@@ -34,7 +35,7 @@ export async function getTournamentBySlug(
     .select(
       `id, name, status, format, age_category, max_teams, starts_at, ends_at, venue,
        entry_fee_cents, registration_closes_at, website_registration_opens_at,
-       app_registration_opens_at, is_public, settings, organisations!inner(slug, name)`,
+       app_registration_opens_at, is_public, suppress_public_results, settings, organisations!inner(slug, name)`,
     )
     .eq("slug", tournamentSlug)
     .eq("organisations.slug", orgSlug)
@@ -62,6 +63,7 @@ export async function getTournamentBySlug(
     websiteRegistrationOpensAt: data.website_registration_opens_at,
     appRegistrationOpensAt: data.app_registration_opens_at,
     isPublic: data.is_public,
+    suppressPublicResults: data.suppress_public_results,
     orgName: org?.name ?? "",
   };
 }
@@ -247,6 +249,7 @@ export async function listPublicTournaments(): Promise<
       "id, name, slug, status, starts_at, venue, entry_fee_cents, settings, organisations!inner(slug, name)",
     )
     .eq("is_public", true)
+    .in("status", ["registration_open", "in_progress", "completed"])
     .order("starts_at", { ascending: true, nullsFirst: false });
 
   if (error) throw error;
