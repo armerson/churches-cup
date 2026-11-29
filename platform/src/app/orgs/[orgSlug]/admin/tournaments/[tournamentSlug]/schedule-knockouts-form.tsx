@@ -19,8 +19,16 @@ export function ScheduleKnockoutsForm({
   competitions: Competition[];
   pitches: Pitch[];
 }) {
-  const boundAction = bulkScheduleKnockouts.bind(null, tournamentId, orgSlug, tournamentSlug);
-  const [state, formAction, pending] = useActionState(boundAction, initialState);
+  const boundAction = bulkScheduleKnockouts.bind(
+    null,
+    tournamentId,
+    orgSlug,
+    tournamentSlug,
+  );
+  const [state, formAction, pending] = useActionState(
+    boundAction,
+    initialState,
+  );
 
   if (competitions.length === 0) {
     return <p className="text-xs text-zinc-500">Add a competition first.</p>;
@@ -30,7 +38,10 @@ export function ScheduleKnockoutsForm({
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-3 rounded border border-zinc-200 p-3">
+    <form
+      action={formAction}
+      className="flex flex-col gap-3 rounded border border-zinc-200 p-3"
+    >
       <p className="text-sm font-medium">Schedule knockout games</p>
       <div className="flex flex-wrap items-end gap-2 text-sm">
         <label className="flex flex-col gap-1">
@@ -57,18 +68,29 @@ export function ScheduleKnockoutsForm({
         </label>
         <label className="flex flex-col gap-1">
           Knockout games start
-          <input name="startAt" type="datetime-local" required className="rounded border border-zinc-300 px-2 py-1" />
+          <input
+            name="startAt"
+            type="datetime-local"
+            required
+            className="rounded border border-zinc-300 px-2 py-1"
+          />
         </label>
       </div>
 
       <div className="flex flex-col gap-2">
         <p className="text-xs text-zinc-500">
-          Which pitches run knockout games (used in parallel — one match per pitch per time slot)?
+          Which pitches run knockout games (used in parallel — one match per
+          pitch per time slot)?
         </p>
         <div className="flex flex-wrap gap-3 text-sm">
           {pitches.map((p) => (
             <label key={p.id} className="flex items-center gap-1">
-              <input type="checkbox" name="pitchIds" value={p.id} defaultChecked />
+              <input
+                type="checkbox"
+                name="pitchIds"
+                value={p.id}
+                defaultChecked
+              />
               {p.name}
             </label>
           ))}
@@ -77,14 +99,20 @@ export function ScheduleKnockoutsForm({
 
       <div className="flex flex-col gap-2">
         <p className="text-xs text-zinc-500">
-          Which competition(s) does this scheduling pass cover? Uncheck one to leave its
-          already-set times alone — useful once Shield fills in later and you want to schedule
-          just that, without recomputing times for Championship/Plate matches already played.
+          Which competition(s) does this scheduling pass cover? Uncheck one to
+          leave its already-set times alone — useful once Shield fills in later
+          and you want to schedule just that, without recomputing times for
+          Championship/Plate matches already played.
         </p>
         {competitions.map((c, i) => (
           <div key={c.id} className="flex items-center gap-2 text-sm">
             <label className="flex w-40 items-center gap-2">
-              <input type="checkbox" name="competitionIds" value={c.id} defaultChecked />
+              <input
+                type="checkbox"
+                name="competitionIds"
+                value={c.id}
+                defaultChecked
+              />
               {c.name}
             </label>
             {competitions.length > 1 && (
@@ -110,7 +138,11 @@ export function ScheduleKnockoutsForm({
       >
         {pending ? "Scheduling…" : "Schedule all knockout fixtures"}
       </button>
-      {state.error && <p className="text-xs text-red-600">{state.error}</p>}
+      {state.error && (
+        <p role="alert" className="text-xs text-red-600">
+          {state.error}
+        </p>
+      )}
     </form>
   );
 }

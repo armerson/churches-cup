@@ -19,18 +19,31 @@ export function ScheduleGroupsForm({
   groupLabels: string[];
   pitches: Pitch[];
 }) {
-  const boundAction = bulkScheduleGroups.bind(null, tournamentId, orgSlug, tournamentSlug);
-  const [state, formAction, pending] = useActionState(boundAction, initialState);
+  const boundAction = bulkScheduleGroups.bind(
+    null,
+    tournamentId,
+    orgSlug,
+    tournamentSlug,
+  );
+  const [state, formAction, pending] = useActionState(
+    boundAction,
+    initialState,
+  );
 
   if (groupLabels.length === 0) {
-    return <p className="text-xs text-zinc-500">Generate group fixtures first.</p>;
+    return (
+      <p className="text-xs text-zinc-500">Generate group fixtures first.</p>
+    );
   }
   if (pitches.length === 0) {
     return <p className="text-xs text-zinc-500">Add a pitch first.</p>;
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-3 rounded border border-zinc-200 p-3">
+    <form
+      action={formAction}
+      className="flex flex-col gap-3 rounded border border-zinc-200 p-3"
+    >
       <p className="text-sm font-medium">Schedule group games</p>
       <div className="flex flex-wrap items-end gap-2 text-sm">
         <label className="flex flex-col gap-1">
@@ -57,13 +70,19 @@ export function ScheduleGroupsForm({
         </label>
         <label className="flex flex-col gap-1">
           Group games start
-          <input name="startAt" type="datetime-local" required className="rounded border border-zinc-300 px-2 py-1" />
+          <input
+            name="startAt"
+            type="datetime-local"
+            required
+            className="rounded border border-zinc-300 px-2 py-1"
+          />
         </label>
       </div>
 
       <div className="flex flex-col gap-2">
         <p className="text-xs text-zinc-500">
-          Which pitch does each group play on? Matches on a shared pitch queue up one after another.
+          Which pitch does each group play on? Matches on a shared pitch queue
+          up one after another.
         </p>
         {groupLabels.map((label) => (
           <label key={label} className="flex items-center gap-2 text-sm">
@@ -91,7 +110,11 @@ export function ScheduleGroupsForm({
       >
         {pending ? "Scheduling…" : "Schedule all group fixtures"}
       </button>
-      {state.error && <p className="text-xs text-red-600">{state.error}</p>}
+      {state.error && (
+        <p role="alert" className="text-xs text-red-600">
+          {state.error}
+        </p>
+      )}
     </form>
   );
 }

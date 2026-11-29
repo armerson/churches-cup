@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { BrandingForm } from "./branding-form";
+import { Skeleton, StatusBadge, formatDate } from "@/components/ui";
+import { Icon } from "@/components/icons";
 import { isOrgAdmin } from "@/lib/orgs";
 import { getTournamentAdminView } from "@/lib/tournaments";
 import { getFixtures } from "@/lib/fixtures";
@@ -21,8 +24,8 @@ type Props = { params: Promise<{ orgSlug: string; tournamentSlug: string }> };
 
 export default function TournamentAdminPage({ params }: Props) {
   return (
-    <main className="mx-auto flex min-h-screen max-w-lg flex-col gap-6 p-8">
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}>
+    <main className="page-container">
+      <Suspense fallback={<Skeleton cards={4} />}>
         <AdminContent params={params} />
       </Suspense>
     </main>
@@ -41,8 +44,15 @@ async function AdminContent({ params }: Props) {
     notFound();
   }
 
-  const [fixtures, notices] = await Promise.all([getFixtures(tournament.id), getNotices(tournament.id)]);
-  const groupLabels = [...new Set(fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null))];
+  const [fixtures, notices] = await Promise.all([
+    getFixtures(tournament.id),
+    getNotices(tournament.id),
+  ]);
+  const groupLabels = [
+    ...new Set(
+      fixtures.map((f) => f.groupLabel).filter((g): g is string => g != null),
+    ),
+  ];
 
   // "What time does this actually finish?" — the last kickoff among
   // already-scheduled fixtures, split by group stage vs. each knockout
@@ -52,10 +62,13 @@ async function AdminContent({ params }: Props) {
   // so this is kickoff time only — add whatever length you scheduled
   // with to get an actual finish time.
   function latestKickoff(fs: typeof fixtures): string | null {
-    const times = fs.map((f) => f.scheduledAt).filter((t): t is string => t != null);
+    const times = fs
+      .map((f) => f.scheduledAt)
+      .filter((t): t is string => t != null);
     if (times.length === 0) return null;
     const latest = times.reduce((a, b) => (a > b ? a : b));
-    return new Date(latest).toLocaleString(undefined, {
+    return new Date(latest).toLocaleString("en-GB", {
+      timeZone: "Europe/London",
       weekday: "short",
       day: "numeric",
       month: "short",
@@ -67,173 +80,233 @@ async function AdminContent({ params }: Props) {
   const lastKickoffByCompetition = tournament.competitions
     .map((c) => ({
       name: c.name,
-      lastKickoff: latestKickoff(fixtures.filter((f) => f.isKnockout && f.competitionId === c.id)),
+      lastKickoff: latestKickoff(
+        fixtures.filter((f) => f.isKnockout && f.competitionId === c.id),
+      ),
     }))
     .filter((c) => c.lastKickoff != null);
 
   return (
     <>
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">{tournament.name}</h1>
-        <p className="text-sm text-zinc-500">
-          Status: {tournament.status.replace("_", " ")} · {tournament.isPublic ? "Public" : "Private"}
-          {tournament.maxTeams ? ` · ${tournament.maxTeams} team cap` : ""}
-          {tournament.ageCategory ? ` · ${tournament.ageCategory}` : ""}
-        </p>
-        {(tournament.startsAt || tournament.endsAt) && (
-          <p className="text-sm text-zinc-500">
-            {tournament.startsAt}
-            {tournament.endsAt && tournament.endsAt !== tournament.startsAt ? ` – ${tournament.endsAt}` : ""}
+      <header className="admin-intro">
+        <div>
+          <p className="eyebrow">Tournament workspace</p>
+          <h1>{tournament.name}</h1>
+          <p>
+            {formatDate(tournament.startsAt)} ·{" "}
+            {tournament.venue?.name || "Venue to be confirmed"}
           </p>
-        )}
-        {(tournament.venue?.name || tournament.venue?.address) && (
-          <p className="text-sm text-zinc-500">
-            {[tournament.venue?.name, tournament.venue?.address].filter(Boolean).join(", ")}
-          </p>
-        )}
-        <p className="text-sm text-zinc-500">
-          Entry fee: {tournament.entryFeeCents > 0 ? `£${(tournament.entryFeeCents / 100).toFixed(2)}` : "Free"}
-        </p>
-        {tournament.registrationClosesAt && (
-          <p className="text-sm text-zinc-500">
-            Registration closes: {new Date(tournament.registrationClosesAt).toLocaleString()}
-          </p>
-        )}
-        {tournament.websiteRegistrationOpensAt && (
-          <p className="text-sm text-zinc-500">
-            Website registration opens: {new Date(tournament.websiteRegistrationOpensAt).toLocaleString()}
-          </p>
-        )}
-        {tournament.appRegistrationOpensAt && (
-          <p className="text-sm text-zinc-500">
-            App-exclusive registration opens: {new Date(tournament.appRegistrationOpensAt).toLocaleString()}
-          </p>
-        )}
-      </div>
-
-      {tournament.status === "draft" && (
-        <PublishButton orgSlug={orgSlug} tournamentSlug={tournamentSlug} />
-      )}
-
-      <section className="flex flex-col gap-2">
-        <h2 className="font-medium">Competitions</h2>
-        <ul className="flex flex-col gap-1 text-sm">
-          {tournament.competitions.map((c) => {
-            const feeder = tournament.competitions.find((other) => other.id === c.feederCompetitionId);
-            return (
-              <li key={c.id} className="flex items-center justify-between gap-2">
-                <span>
-                  {c.name} ({c.format.replace(/_/g, " ")})
-                  {c.advanceFromPositionStart != null && (
-                    <span className="text-zinc-500">
-                      {" "}
-                      · group pos. {c.advanceFromPositionStart}
-                      {c.advanceFromPositionEnd !== c.advanceFromPositionStart
-                        ? `–${c.advanceFromPositionEnd}`
-                        : ""}
-                    </span>
-                  )}
-                  {feeder && <span className="text-zinc-500"> · + {feeder.name} round-1 losers</span>}
-                </span>
-                <DeleteCompetitionButton
-                  tournamentId={tournament.id}
-                  orgSlug={orgSlug}
-                  tournamentSlug={tournamentSlug}
-                  competitionId={c.id}
-                  competitionName={c.name}
-                />
-              </li>
-            );
-          })}
-          {tournament.competitions.length === 0 && (
-            <li className="text-zinc-500">No competitions yet.</li>
-          )}
-        </ul>
-        <AddCompetitionForm
-          tournamentId={tournament.id}
-          orgSlug={orgSlug}
-          tournamentSlug={tournamentSlug}
-          competitions={tournament.competitions}
-        />
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <h2 className="font-medium">Pitches</h2>
-        <ul className="flex flex-col gap-1 text-sm">
-          {tournament.pitches.map((p) => (
-            <li key={p.id}>
-              {p.name}
-              {p.colour ? ` (${p.colour})` : ""}
-            </li>
-          ))}
-          {tournament.pitches.length === 0 && <li className="text-zinc-500">No pitches yet.</li>}
-        </ul>
-        <AddPitchForm
-          tournamentId={tournament.id}
-          orgSlug={orgSlug}
-          tournamentSlug={tournamentSlug}
-        />
-      </section>
-
-      <NoticesSection
-        tournamentId={tournament.id}
-        orgSlug={orgSlug}
-        tournamentSlug={tournamentSlug}
-        notices={notices}
-      />
-
-      <PreviewSetupForm tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} />
-
-      <section className="flex flex-col gap-2">
-        <h2 className="font-medium">Fixtures</h2>
-        {(lastGroupKickoff || lastKickoffByCompetition.length > 0) && (
-          <p className="text-xs text-zinc-500">
-            Last scheduled kickoff —
-            {lastGroupKickoff && ` groups: ${lastGroupKickoff}`}
-            {lastKickoffByCompetition.map((c) => ` · ${c.name}: ${c.lastKickoff}`).join("")}
-            {" "}(add your match length to get the actual finish time)
-          </p>
-        )}
-        <GenerateFixturesForm
-          tournamentId={tournament.id}
-          orgSlug={orgSlug}
-          tournamentSlug={tournamentSlug}
-          competitions={tournament.competitions}
-        />
-        <GenerateKnockoutForm
-          tournamentId={tournament.id}
-          orgSlug={orgSlug}
-          tournamentSlug={tournamentSlug}
-          competitions={tournament.competitions}
-        />
-        <ScheduleGroupsForm
-          tournamentId={tournament.id}
-          orgSlug={orgSlug}
-          tournamentSlug={tournamentSlug}
-          groupLabels={groupLabels}
-          pitches={tournament.pitches}
-        />
-        <ScheduleLeagueForm
-          tournamentId={tournament.id}
-          orgSlug={orgSlug}
-          tournamentSlug={tournamentSlug}
-          hasLeagueFixtures={groupLabels.length > 0}
-          pitches={tournament.pitches}
-        />
-        <ScheduleKnockoutsForm
-          tournamentId={tournament.id}
-          orgSlug={orgSlug}
-          tournamentSlug={tournamentSlug}
-          competitions={tournament.competitions}
-          pitches={tournament.pitches}
-        />
+          <div className="flex flex-wrap items-center gap-2 mt-3">
+            <StatusBadge status={tournament.status} />
+            <span className="text-xs muted">
+              {tournament.isPublic ? "Public tournament" : "Private tournament"}
+              {tournament.maxTeams
+                ? ` · ${tournament.maxTeams} team capacity`
+                : ""}
+              {tournament.ageCategory ? ` · ${tournament.ageCategory}` : ""} ·{" "}
+              {tournament.entryFeeCents
+                ? `£${(tournament.entryFeeCents / 100).toFixed(2)} entry`
+                : "Free entry"}
+            </span>
+          </div>
+        </div>
         <Link
-          href={`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`}
-          className="text-sm underline"
+          href={`/tournaments/${orgSlug}/${tournamentSlug}`}
+          className="button secondary"
         >
-          View fixtures &amp; standings
+          View public tournament
         </Link>
-      </section>
+      </header>
+      <div className="match-stats">
+        <div className="stat">
+          <strong>{tournament.competitions.length}</strong>
+          <span>Competitions</span>
+        </div>
+        <div className="stat">
+          <strong>{tournament.pitches.length}</strong>
+          <span>Pitches</span>
+        </div>
+        <div className="stat">
+          <strong>{fixtures.length}</strong>
+          <span>Fixtures</span>
+        </div>
+      </div>
+      <nav className="admin-setup-steps" aria-label="Tournament setup">
+        <a href="#competitions">
+          <Icon name="trophy" />
+          Competitions
+        </a>
+        <a href="#scheduling">
+          <Icon name="calendar" />
+          Fixtures &amp; scheduling
+        </a>
+        <a href="#branding">
+          <Icon name="settings" />
+          Tournament branding
+        </a>
+      </nav>
+      <div className="admin-workspace">
+        {tournament.status === "draft" && (
+          <PublishButton orgSlug={orgSlug} tournamentSlug={tournamentSlug} />
+        )}
+
+        <section id="competitions" className="admin-section">
+          <h2>Competitions</h2>
+          <ul className="flex flex-col gap-1 text-sm">
+            {tournament.competitions.map((c) => {
+              const feeder = tournament.competitions.find(
+                (other) => other.id === c.feederCompetitionId,
+              );
+              return (
+                <li
+                  key={c.id}
+                  className="flex items-center justify-between gap-2"
+                >
+                  <span>
+                    {c.name} ({c.format.replace(/_/g, " ")})
+                    {c.advanceFromPositionStart != null && (
+                      <span className="text-zinc-500">
+                        {" "}
+                        · group pos. {c.advanceFromPositionStart}
+                        {c.advanceFromPositionEnd !== c.advanceFromPositionStart
+                          ? `–${c.advanceFromPositionEnd}`
+                          : ""}
+                      </span>
+                    )}
+                    {feeder && (
+                      <span className="text-zinc-500">
+                        {" "}
+                        · + {feeder.name} round-1 losers
+                      </span>
+                    )}
+                  </span>
+                  <DeleteCompetitionButton
+                    tournamentId={tournament.id}
+                    orgSlug={orgSlug}
+                    tournamentSlug={tournamentSlug}
+                    competitionId={c.id}
+                    competitionName={c.name}
+                  />
+                </li>
+              );
+            })}
+            {tournament.competitions.length === 0 && (
+              <li className="text-zinc-500">No competitions yet.</li>
+            )}
+          </ul>
+          <details className="setup-disclosure">
+            <summary>Add a competition</summary>
+            <AddCompetitionForm
+              tournamentId={tournament.id}
+              orgSlug={orgSlug}
+              tournamentSlug={tournamentSlug}
+              competitions={tournament.competitions}
+            />
+          </details>
+        </section>
+
+        <section className="admin-section">
+          <h2>Pitches</h2>
+          <ul className="flex flex-col gap-1 text-sm">
+            {tournament.pitches.map((p) => (
+              <li key={p.id}>
+                {p.name}
+                {p.colour ? ` (${p.colour})` : ""}
+              </li>
+            ))}
+            {tournament.pitches.length === 0 && (
+              <li className="text-zinc-500">No pitches yet.</li>
+            )}
+          </ul>
+          <AddPitchForm
+            tournamentId={tournament.id}
+            orgSlug={orgSlug}
+            tournamentSlug={tournamentSlug}
+          />
+        </section>
+
+        <NoticesSection
+          tournamentId={tournament.id}
+          orgSlug={orgSlug}
+          tournamentSlug={tournamentSlug}
+          notices={notices}
+        />
+
+        <section id="branding" className="admin-section">
+          <h2>Tournament branding</h2>
+          <BrandingForm
+            tournamentId={tournament.id}
+            orgSlug={orgSlug}
+            tournamentSlug={tournamentSlug}
+            branding={tournament.branding}
+          />
+        </section>
+
+        <section id="scheduling" className="admin-section wide">
+          <h2>Fixtures &amp; scheduling</h2>
+          {(lastGroupKickoff || lastKickoffByCompetition.length > 0) && (
+            <p className="text-xs text-zinc-500">
+              Last scheduled kickoff —
+              {lastGroupKickoff && ` groups: ${lastGroupKickoff}`}
+              {lastKickoffByCompetition
+                .map((c) => ` · ${c.name}: ${c.lastKickoff}`)
+                .join("")}{" "}
+              (add your match length to get the actual finish time)
+            </p>
+          )}
+          <div className="admin-fixture-forms">
+            <GenerateFixturesForm
+              tournamentId={tournament.id}
+              orgSlug={orgSlug}
+              tournamentSlug={tournamentSlug}
+              competitions={tournament.competitions}
+            />
+            <GenerateKnockoutForm
+              tournamentId={tournament.id}
+              orgSlug={orgSlug}
+              tournamentSlug={tournamentSlug}
+              competitions={tournament.competitions}
+            />
+            <ScheduleGroupsForm
+              tournamentId={tournament.id}
+              orgSlug={orgSlug}
+              tournamentSlug={tournamentSlug}
+              groupLabels={groupLabels}
+              pitches={tournament.pitches}
+            />
+            <ScheduleLeagueForm
+              tournamentId={tournament.id}
+              orgSlug={orgSlug}
+              tournamentSlug={tournamentSlug}
+              hasLeagueFixtures={groupLabels.length > 0}
+              pitches={tournament.pitches}
+            />
+            <ScheduleKnockoutsForm
+              tournamentId={tournament.id}
+              orgSlug={orgSlug}
+              tournamentSlug={tournamentSlug}
+              competitions={tournament.competitions}
+              pitches={tournament.pitches}
+            />
+          </div>
+          <Link
+            href={`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`}
+            className="button self-start"
+          >
+            View fixtures &amp; standings
+          </Link>
+        </section>
+      </div>
+      <details className="admin-section">
+        <summary className="text-sm font-semibold cursor-pointer">
+          Preview tools &amp; test data
+        </summary>
+        <PreviewSetupForm
+          tournamentId={tournament.id}
+          orgSlug={orgSlug}
+          tournamentSlug={tournamentSlug}
+        />
+      </details>
     </>
   );
 }

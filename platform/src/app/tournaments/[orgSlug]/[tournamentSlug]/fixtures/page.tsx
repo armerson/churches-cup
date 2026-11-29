@@ -1,14 +1,35 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { getTournamentBySlug, listPitches, type Pitch } from "@/lib/tournaments";
-import { getFixtures, calculateStandings, type FixtureWithTeams } from "@/lib/fixtures";
+import {
+  getTournamentBySlug,
+  listPitches,
+  type Pitch,
+} from "@/lib/tournaments";
+import {
+  getFixtures,
+  calculateStandings,
+  type FixtureWithTeams,
+  type StandingsRow,
+} from "@/lib/fixtures";
 import { getMyTeams } from "@/lib/teams";
 import { getRostersByRegistrationIds, type RosterPlayer } from "@/lib/rosters";
 import { getGroupProgress, getTopScorers } from "@/lib/progression";
 import { getNotices } from "@/lib/notices";
 import { isOrgAdmin } from "@/lib/orgs";
 import { FixtureControls } from "./fixture-controls";
-
+import { MatchBrowser } from "@/components/match-browser";
+import { MatchCard } from "@/components/match-card";
+import { MatchCentreViews, LiveRefresh } from "@/components/match-centre-views";
+import {
+  TournamentHero,
+  Skeleton,
+  EmptyState,
+  TeamCrest,
+  formatDate,
+  SectionHeading,
+} from "@/components/ui";
+import { Icon } from "@/components/icons";
 type Props = { params: Promise<{ orgSlug: string; tournamentSlug: string }> };
 type FixtureListProps = {
   fixtures: FixtureWithTeams[];
@@ -19,112 +40,69 @@ type FixtureListProps = {
   orgSlug: string;
   tournamentSlug: string;
 };
-
-function formatKickoff(iso: string | null): string | null {
-  if (!iso) return null;
-  return new Date(iso).toLocaleString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 export default function FixturesPage({ params }: Props) {
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 p-6 sm:p-8">
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading fixtures…</p>}>
+    <main className="page-container match-centre-page">
+      <Suspense fallback={<Skeleton cards={4} />}>
         <FixturesContent params={params} />
       </Suspense>
     </main>
   );
 }
-
-function scorerSummary(names: string[]): string | null {
-  if (names.length === 0) return null;
-  const counts = new Map<string, number>();
-  for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
-  return [...counts.entries()].map(([name, n]) => (n > 1 ? `${name} (${n})` : name)).join(", ");
-}
-
-// 1 = team1 won, 2 = team2 won, null = no decided winner yet (not played,
-// or a group-stage draw, which is a valid result with no "winner").
-function winningSide(fixture: FixtureWithTeams): 1 | 2 | null {
-  const score = fixture.score;
-  if (!score || score.status !== "confirmed" || score.score1 == null || score.score2 == null) return null;
-  if (score.score1 !== score.score2) return score.score1 > score.score2 ? 1 : 2;
-  if (score.penScore1 != null && score.penScore2 != null && score.penScore1 !== score.penScore2) {
-    return score.penScore1 > score.penScore2 ? 1 : 2;
-  }
-  return null;
-}
-
-function teamNameClass(side: 1 | 2, winner: 1 | 2 | null): string {
-  if (winner == null) return "";
-  return side === winner ? "font-semibold text-green-700" : "text-zinc-400 line-through";
-}
-
-function FixtureList({ fixtures, myTeamIds, isAdmin, pitches, rosters, orgSlug, tournamentSlug }: FixtureListProps) {
+function FixtureList({
+  fixtures,
+  myTeamIds,
+  isAdmin,
+  pitches,
+  rosters,
+  orgSlug,
+  tournamentSlug,
+}: FixtureListProps) {
   return (
-    <ul className="flex flex-col gap-2">
-      {fixtures.map((fixture) => {
-        const canAct =
-          (fixture.team1TeamId != null && myTeamIds.has(fixture.team1TeamId)) ||
-          (fixture.team2TeamId != null && myTeamIds.has(fixture.team2TeamId));
-        const kickoff = formatKickoff(fixture.scheduledAt);
-        const scorers1 = fixture.score ? scorerSummary(fixture.score.scorers1) : null;
-        const scorers2 = fixture.score ? scorerSummary(fixture.score.scorers2) : null;
-        const winner = winningSide(fixture);
-        const scoreText =
-          fixture.score?.score1 != null && fixture.score?.score2 != null
-            ? `${fixture.score.score1}-${fixture.score.score2}` +
-              (fixture.score.penScore1 != null && fixture.score.penScore2 != null
-                ? ` (pens ${fixture.score.penScore1}-${fixture.score.penScore2})`
-                : "") +
-              ` (${fixture.score.status})`
-            : "Not played";
+    <ul className="match-list">
+      {fixtures.map((f) => {
+        const canAct = !!(
+          (f.team1TeamId && myTeamIds.has(f.team1TeamId)) ||
+          (f.team2TeamId && myTeamIds.has(f.team2TeamId))
+        );
         return (
-          <li key={fixture.id} className="flex flex-col gap-2 rounded border border-zinc-200 px-3 py-2 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                <span className={teamNameClass(1, winner)}>{fixture.team1Name}</span> vs{" "}
-                <span className={teamNameClass(2, winner)}>{fixture.team2Name}</span>
-              </span>
-              <span className="text-xs text-zinc-500">{scoreText}</span>
-            </div>
-            {(fixture.pitchName || kickoff) && (
-              <p className="flex items-center gap-1 text-xs text-zinc-500">
-                {fixture.pitchName && (
-                  <span
-                    className="rounded-full border px-2 py-0.5 font-medium"
-                    style={{ backgroundColor: fixture.pitchColour ?? undefined }}
-                  >
-                    {fixture.pitchName}
-                  </span>
-                )}
-                {kickoff}
-              </p>
-            )}
-            {(scorers1 || scorers2) && (
-              <p className="text-xs text-zinc-500">
-                {scorers1 && `${fixture.team1Name}: ${scorers1}`}
-                {scorers1 && scorers2 ? " · " : ""}
-                {scorers2 && `${fixture.team2Name}: ${scorers2}`}
-              </p>
-            )}
-            {fixture.score?.status === "disputed" && fixture.score.disputeNote && (
-              <p className="text-xs text-red-600">Dispute note: {fixture.score.disputeNote}</p>
-            )}
-            <FixtureControls
-              fixture={fixture}
-              canAct={canAct}
-              isAdmin={isAdmin}
-              pitches={pitches}
-              team1Roster={fixture.team1RegistrationId ? (rosters[fixture.team1RegistrationId] ?? []) : []}
-              team2Roster={fixture.team2RegistrationId ? (rosters[fixture.team2RegistrationId] ?? []) : []}
-              orgSlug={orgSlug}
-              tournamentSlug={tournamentSlug}
+          <li key={f.id}>
+            <MatchCard
+              fixture={f}
+              mine={canAct}
+              controls={
+                canAct || isAdmin ? (
+                  <details className="match-controls">
+                    <summary>
+                      {isAdmin
+                        ? "Manage match"
+                        : !f.score
+                          ? "Submit result"
+                          : f.score.status === "pending"
+                            ? "Confirm or dispute result"
+                            : "Match actions"}
+                    </summary>
+                    <FixtureControls
+                      fixture={f}
+                      canAct={canAct}
+                      isAdmin={isAdmin}
+                      pitches={pitches}
+                      team1Roster={
+                        f.team1RegistrationId
+                          ? (rosters[f.team1RegistrationId] ?? [])
+                          : []
+                      }
+                      team2Roster={
+                        f.team2RegistrationId
+                          ? (rosters[f.team2RegistrationId] ?? [])
+                          : []
+                      }
+                      orgSlug={orgSlug}
+                      tournamentSlug={tournamentSlug}
+                    />
+                  </details>
+                ) : null
+              }
             />
           </li>
         );
@@ -132,162 +110,361 @@ function FixtureList({ fixtures, myTeamIds, isAdmin, pitches, rosters, orgSlug, 
     </ul>
   );
 }
-
+// Keep display-only zero rows separate from the unchanged ranking/seeding engine.
+function displayStandings(
+  matches: FixtureWithTeams[],
+  group: string,
+): StandingsRow[] {
+  const rows = calculateStandings(matches, group);
+  const included = new Set(rows.map((r) => r.registrationId));
+  for (const f of matches) {
+    for (const [name, id] of [
+      [f.team1Name, f.team1RegistrationId],
+      [f.team2Name, f.team2RegistrationId],
+    ]) {
+      if (id && !included.has(id)) {
+        included.add(id);
+        rows.push({
+          teamName: name!,
+          registrationId: id,
+          played: 0,
+          won: 0,
+          drawn: 0,
+          lost: 0,
+          goalsFor: 0,
+          goalsAgainst: 0,
+          goalDifference: 0,
+          points: 0,
+        });
+      }
+    }
+  }
+  return rows;
+}
 async function FixturesContent({ params }: Props) {
   const { orgSlug, tournamentSlug } = await params;
   const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
   if (!tournament) notFound();
-
   const [fixtures, myTeams, isAdmin, pitches, notices] = await Promise.all([
-    getFixtures(tournament.id), getMyTeams(), isOrgAdmin(orgSlug), listPitches(tournament.id),
+    getFixtures(tournament.id),
+    getMyTeams(),
+    isOrgAdmin(orgSlug),
+    listPitches(tournament.id),
     getNotices(tournament.id),
   ]);
   const topScorers = getTopScorers(fixtures);
   const registrationIds = [
     ...new Set(
-      fixtures.flatMap((f) => [f.team1RegistrationId, f.team2RegistrationId]).filter((id): id is string => id != null),
+      fixtures
+        .flatMap((f) => [f.team1RegistrationId, f.team2RegistrationId])
+        .filter((id): id is string => id != null),
     ),
   ];
   const rosters = await getRostersByRegistrationIds(registrationIds);
-  const myTeamIds = new Set(myTeams.map(team => team.id));
-  const listProps = { myTeamIds, isAdmin, pitches, rosters, orgSlug, tournamentSlug };
+  const myTeamIds = new Set(myTeams.map((t) => t.id));
+  const listProps = {
+    myTeamIds,
+    isAdmin,
+    pitches,
+    rosters,
+    orgSlug,
+    tournamentSlug,
+  };
   const groupProgress = getGroupProgress(fixtures);
-  const groupFixtures = fixtures.filter(fixture => !fixture.isKnockout && fixture.groupLabel);
-  const groupLabels = [...new Set(groupFixtures.map(fixture => fixture.groupLabel!))];
-  const otherFixtures = fixtures.filter(fixture => !fixture.isKnockout && !fixture.groupLabel);
-  const knockoutFixtures = fixtures.filter(fixture => fixture.isKnockout)
+  const groupFixtures = fixtures.filter((f) => !f.isKnockout && f.groupLabel);
+  const groupLabels = [...new Set(groupFixtures.map((f) => f.groupLabel!))];
+  const knockoutFixtures = fixtures
+    .filter((f) => f.isKnockout)
     .sort((a, b) => (a.bracketMatchId ?? 0) - (b.bracketMatchId ?? 0));
-  const competitions = new Map<string, { name: string; rounds: Map<string, FixtureWithTeams[]> }>();
-  for (const fixture of knockoutFixtures) {
-    const key = fixture.competitionId ?? "knockout";
-    if (!competitions.has(key)) competitions.set(key, { name: fixture.competitionName, rounds: new Map() });
-    const competition = competitions.get(key)!;
-    const round = fixture.round ?? "Fixtures";
-    if (!competition.rounds.has(round)) competition.rounds.set(round, []);
-    competition.rounds.get(round)!.push(fixture);
+  const competitions = new Map<
+    string,
+    { name: string; rounds: Map<string, FixtureWithTeams[]> }
+  >();
+  for (const f of knockoutFixtures) {
+    const key = f.competitionId ?? "knockout";
+    if (!competitions.has(key))
+      competitions.set(key, { name: f.competitionName, rounds: new Map() });
+    const c = competitions.get(key)!;
+    const round = f.round ?? "Fixtures";
+    if (!c.rounds.has(round)) c.rounds.set(round, []);
+    c.rounds.get(round)!.push(f);
   }
-
+  const confirmed = fixtures.filter(
+    (f) => f.score?.status === "confirmed",
+  ).length;
+  const scheduled = [...fixtures].sort((a, b) => {
+    if (a.scheduledAt && b.scheduledAt)
+      return a.scheduledAt.localeCompare(b.scheduledAt);
+    if (a.scheduledAt) return -1;
+    if (b.scheduledAt) return 1;
+    return (
+      (a.groupLabel ?? "zz").localeCompare(b.groupLabel ?? "zz") ||
+      (a.bracketMatchId ?? 0) - (b.bracketMatchId ?? 0)
+    );
+  });
+  const base = `/tournaments/${orgSlug}/${tournamentSlug}`;
   return (
     <>
-      <h1 className="text-2xl font-semibold">{tournament.name} — Fixtures</h1>
-
+      <TournamentHero
+        compact
+        name={tournament.name}
+        orgName={tournament.orgName}
+        status={tournament.status}
+        branding={tournament.branding}
+      >
+        <div className="inline-meta">
+          <Link href={base} className="match-overview-link">
+            Tournament overview
+          </Link>
+          <span>
+            <Icon name="calendar" />
+            {formatDate(tournament.startsAt)}
+          </span>
+          <span>
+            <Icon name="pin" />
+            {tournament.venue?.name || "Venue to be announced"}
+          </span>
+        </div>
+      </TournamentHero>
       {notices.length > 0 && (
-        <section className="flex flex-col gap-2 rounded border border-blue-200 bg-blue-50 px-3 py-2">
-          <h2 className="text-sm font-semibold text-blue-900">Announcements</h2>
-          <ul className="flex flex-col gap-1 text-sm text-blue-900">
+        <details className="notice announcement-notices">
+          <summary className="flex gap-2 items-center">
+            <Icon name="bell" width={17} height={17} />
+            Tournament announcements ({notices.length})
+          </summary>
+          <ul className="notice-list">
             {notices.map((n) => (
               <li key={n.id}>
                 {n.message}
-                <span className="ml-2 text-xs text-blue-600">
-                  {new Date(n.createdAt).toLocaleString(undefined, {
+                <time dateTime={n.createdAt}>
+                  {new Date(n.createdAt).toLocaleString("en-GB", {
                     day: "numeric",
                     month: "short",
                     hour: "2-digit",
                     minute: "2-digit",
+                    timeZone: "Europe/London",
                   })}
-                </span>
+                </time>
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
-
-      {topScorers.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold">Top scorers</h2>
-          <ol className="flex flex-col gap-1 text-sm">
-            {topScorers.map((scorer, index) => (
-              <li key={scorer.name} className="flex items-center justify-between rounded border border-zinc-200 px-2 py-1">
-                <span>{index + 1}. {scorer.name}</span>
-                <span className="font-medium">{scorer.goals}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
+      <div className="match-stats compact-stats">
+        <div className="stat">
+          <strong>{fixtures.length}</strong>
+          <span>Total fixtures</span>
+        </div>
+        <div className="stat">
+          <strong>{confirmed}</strong>
+          <span>Confirmed</span>
+        </div>
+        <div className="stat">
+          <strong>{groupLabels.length}</strong>
+          <span>Groups</span>
+        </div>
+      </div>
+      <LiveRefresh />
+      {isAdmin && (
+        <Link
+          href={`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`}
+          className="text-sm font-semibold text-blue-800"
+        >
+          Open organiser workspace
+        </Link>
       )}
-
-      {fixtures.length === 0 && <p className="text-sm text-zinc-500">No fixtures generated yet.</p>}
-      {groupLabels.length > 0 && knockoutFixtures.length > 0 && (
-        <nav aria-label="Fixture sections" className="flex gap-4 text-sm">
-          <a href="#knockout" className="underline">Knockout fixtures ({knockoutFixtures.length})</a>
-          <a href="#groups" className="underline">Group stage</a>
-        </nav>
-      )}
-
-      {knockoutFixtures.length > 0 && !groupProgress.complete && groupProgress.totalNeeded > 0 && (
-        <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <strong>Group stage in progress</strong> — {groupProgress.totalDone} of {groupProgress.totalNeeded}{" "}
-          games confirmed. Knockout fixtures still to be decided will fill in once their groups finish.
-          {groupProgress.incompleteGroups.length > 0 && (
-            <span className="mt-1 block text-xs text-amber-700">
-              {groupProgress.incompleteGroups
-                .map((g) => `Group ${g.groupLabel}: ${g.done}/${g.needed}`)
-                .join(" · ")}
-            </span>
-          )}
-        </p>
-      )}
-
-      {knockoutFixtures.length > 0 && (
-        <section id="knockout" className="flex scroll-mt-4 flex-col gap-6">
-          <h2 className="text-xl font-semibold">Knockout fixtures</h2>
-          {[...competitions].map(([id, competition]) => (
-            <section key={id} className="flex flex-col gap-4">
-              <h3 className="text-lg font-medium">{competition.name}</h3>
-              {[...competition.rounds].map(([round, matches]) => (
-                <section key={round} className="flex flex-col gap-2">
-                  <h4 className="font-medium">{round}</h4>
-                  <FixtureList fixtures={matches} {...listProps} />
-                </section>
-              ))}
-            </section>
-          ))}
-        </section>
-      )}
-
-      {groupLabels.length > 0 && (
-        <section id="groups" className="flex scroll-mt-4 flex-col gap-6">
-          <h2 className="text-xl font-semibold">Group stage</h2>
-          {groupLabels.map(group => {
-            const matches = groupFixtures.filter(fixture => fixture.groupLabel === group);
-            const standings = calculateStandings(matches, group);
-            return (
-              <section key={group} className="flex flex-col gap-3">
-                <h3 className="font-medium">Group {group}</h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <caption className="sr-only">Group {group} standings</caption>
-                    <thead>
-                      <tr className="text-zinc-500">
-                        <th scope="col" className="pr-2">Team</th>
-                        {["P", "W", "D", "L", "GF", "GA", "GD", "Pts"].map(label => (
-                          <th scope="col" key={label} className="px-1 text-center">{label}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {standings.map(row => (
-                        <tr key={row.registrationId ?? row.teamName}>
-                          <td className="pr-2">{row.teamName}</td>
-                          {[row.played, row.won, row.drawn, row.lost, row.goalsFor, row.goalsAgainst].map((value, index) => (
-                            <td key={index} className="px-1 text-center">{value}</td>
-                          ))}
-                          <td className="px-1 text-center">
-                            {row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}
-                          </td>
-                          <td className="px-1 text-center font-medium">{row.points}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+      {!fixtures.length ? (
+        <EmptyState
+          icon="ball"
+          title="Getting ready for kick-off"
+          description="The organiser is preparing the fixtures. Once published, every match, result and table will appear here."
+        />
+      ) : (
+        <MatchCentreViews
+          matches={
+            <>
+              <SectionHeading title="Fixtures & results" />
+              <MatchBrowser
+                entries={scheduled.map((f) => ({
+                  id: f.id,
+                  search: `${f.team1Name} ${f.team2Name} ${f.groupLabel ? `Group ${f.groupLabel}` : ""} ${f.round ?? ""}`,
+                  competition: f.competitionName,
+                  pitch: f.pitchName ?? "",
+                  mine: !!(
+                    (f.team1TeamId && myTeamIds.has(f.team1TeamId)) ||
+                    (f.team2TeamId && myTeamIds.has(f.team2TeamId))
+                  ),
+                  content: <FixtureList fixtures={[f]} {...listProps} />,
+                }))}
+              />
+            </>
+          }
+          standings={
+            groupLabels.length ? (
+              <>
+                <SectionHeading title="Group standings" />
+                <div className="group-grid">
+                  {groupLabels.map((group) => {
+                    const matches = groupFixtures.filter(
+                      (f) => f.groupLabel === group,
+                    );
+                    const standings = displayStandings(matches, group);
+                    return (
+                      <section className="group-card" key={group}>
+                        <h3>Group {group}</h3>
+                        <div className="table-scroll">
+                          <table className="standings">
+                            <caption className="sr-only">
+                              Group {group} standings
+                            </caption>
+                            <thead>
+                              <tr>
+                                {[
+                                  "#",
+                                  "Team",
+                                  "P",
+                                  "W",
+                                  "D",
+                                  "L",
+                                  "GF",
+                                  "GA",
+                                  "GD",
+                                  "Pts",
+                                ].map((label) => (
+                                  <th scope="col" key={label}>
+                                    {label}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {standings.map((r, i) => (
+                                <tr key={r.registrationId ?? r.teamName}>
+                                  <td>{i + 1}</td>
+                                  <td className="table-team">
+                                    <span>
+                                      <TeamCrest name={r.teamName} small />
+                                      {r.teamName}
+                                    </span>
+                                  </td>
+                                  {[
+                                    r.played,
+                                    r.won,
+                                    r.drawn,
+                                    r.lost,
+                                    r.goalsFor,
+                                    r.goalsAgainst,
+                                  ].map((v, j) => (
+                                    <td key={j}>{v}</td>
+                                  ))}
+                                  <td>
+                                    {r.goalDifference > 0
+                                      ? `+${r.goalDifference}`
+                                      : r.goalDifference}
+                                  </td>
+                                  <td>{r.points}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <p className="standings-note">
+                          Confirmed results only · P played · GD goal difference
+                        </p>
+                      </section>
+                    );
+                  })}
                 </div>
-                <FixtureList fixtures={matches} {...listProps} />
+              </>
+            ) : (
+              <EmptyState
+                icon="grid"
+                title="No group standings"
+                description="Group tables appear when group-stage fixtures are available. Knockout results are in the bracket view."
+              />
+            )
+          }
+          knockout={
+            knockoutFixtures.length ? (
+              <>
+                {!groupProgress.complete && groupProgress.totalNeeded > 0 && (
+                  <div className="notice warning">
+                    <strong>Group stage in progress</strong>
+                    <p>
+                      {groupProgress.totalDone} of {groupProgress.totalNeeded}{" "}
+                      games confirmed. Undecided knockout places fill
+                      automatically when their groups finish.
+                    </p>
+                    {groupProgress.incompleteGroups.length > 0 && (
+                      <p className="text-xs mt-2">
+                        {groupProgress.incompleteGroups
+                          .map(
+                            (g) =>
+                              `Group ${g.groupLabel}: ${g.done}/${g.needed}`,
+                          )
+                          .join(" · ")}
+                      </p>
+                    )}
+                  </div>
+                )}
+                <p className="matchday-hint">
+                  Scroll across to follow each round through to the final.
+                </p>
+                {[...competitions].map(([id, c]) => (
+                  <section key={id}>
+                    <SectionHeading title={c.name} />
+                    <div
+                      className="bracket-scroller"
+                      role="region"
+                      aria-label={`${c.name} knockout bracket`}
+                      tabIndex={0}
+                    >
+                      <div className="bracket-board">
+                        {[...c.rounds].map(([round, matches]) => (
+                          <section className="bracket-round" key={round}>
+                            <h4>{round}</h4>
+                            <FixtureList fixtures={matches} {...listProps} />
+                          </section>
+                        ))}
+                      </div>
+                    </div>
+                  </section>
+                ))}
+              </>
+            ) : (
+              <EmptyState
+                title="The road to the final"
+                description="Knockout brackets will appear here when the organiser generates the draw."
+              />
+            )
+          }
+          scorers={
+            topScorers.length ? (
+              <section className="card">
+                <SectionHeading title="Top scorers" />
+                <ol>
+                  {topScorers.map((scorer, i) => (
+                    <li key={scorer.name} className="scorer-row">
+                      <span>{i + 1}</span>
+                      <span>{scorer.name}</span>
+                      <strong>
+                        {scorer.goals}{" "}
+                        <small className="muted font-normal">goals</small>
+                      </strong>
+                    </li>
+                  ))}
+                </ol>
               </section>
-            );
-          })}
-        </section>
+            ) : (
+              <EmptyState
+                icon="ball"
+                title="The scoring charts are ready"
+                description="Goalscorers appear here when they are recorded with match results."
+              />
+            )
+          }
+        />
       )}
-      {otherFixtures.length > 0 && <FixtureList fixtures={otherFixtures} {...listProps} />}
     </>
   );
 }

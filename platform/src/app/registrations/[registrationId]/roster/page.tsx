@@ -2,14 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getRoster, getRegistrationContext } from "@/lib/rosters";
+import { PageHeading, Skeleton } from "@/components/ui";
 import { RosterForm } from "./roster-form";
 
 type Props = { params: Promise<{ registrationId: string }> };
 
 export default function RosterPage({ params }: Props) {
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 p-8">
-      <Suspense fallback={<p className="text-sm text-zinc-400">Loading…</p>}>
+    <main className="page-container narrow">
+      <Suspense fallback={<Skeleton cards={2} />}>
         <RosterContent params={params} />
       </Suspense>
     </main>
@@ -30,15 +31,25 @@ async function RosterContent({ params }: Props) {
           href={`/tournaments/${context.orgSlug}/${context.tournamentSlug}`}
           className="text-sm underline"
         >
-          &larr; {context.tournamentName}
+          {context.tournamentName}
         </Link>
-        <h1 className="text-xl font-semibold">Team sheet — {context.teamName}</h1>
+        <PageHeading
+          eyebrow="Matchday preparation"
+          title={context.teamName}
+          description="Your tournament squad"
+        />
         <p className="text-sm text-zinc-500">
-          Add your squad before the tournament. Saving replaces the whole list, so include
-          everyone each time.
+          Add your squad before the tournament. Saving replaces the whole list,
+          so include everyone each time.
         </p>
       </div>
-      <RosterForm registrationId={registrationId} roster={roster} />
+      <section className="form-card">
+        <div className="roster-header">
+          <span>PLAYER NAME</span>
+          <span>SHIRT NUMBER</span>
+        </div>
+        <RosterForm registrationId={registrationId} roster={roster} />
+      </section>
     </>
   );
 }

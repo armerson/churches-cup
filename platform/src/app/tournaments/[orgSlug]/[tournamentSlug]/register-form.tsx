@@ -1,10 +1,17 @@
 "use client";
 
 import { useActionState, useEffect } from "react";
-import { registerTeamForTournament, type RegisterActionState } from "@/app/teams/actions";
+import {
+  registerTeamForTournament,
+  type RegisterActionState,
+} from "@/app/teams/actions";
 import type { Team } from "@/lib/teams";
 
-const initialState: RegisterActionState = { error: null, status: null, checkoutUrl: null };
+const initialState: RegisterActionState = {
+  error: null,
+  status: null,
+  checkoutUrl: null,
+};
 
 export function RegisterForm({
   tournamentId,
@@ -46,7 +53,11 @@ export function RegisterForm({
       <input type="hidden" name="tournamentId" value={tournamentId} />
       <label className="flex flex-1 flex-col gap-1 text-sm">
         Team
-        <select name="teamId" required className="rounded border border-zinc-300 px-3 py-2">
+        <select
+          name="teamId"
+          required
+          className="rounded border border-zinc-300 px-3 py-2"
+        >
           {teams.map((team) => (
             <option key={team.id} value={team.id}>
               {team.name}
@@ -61,7 +72,11 @@ export function RegisterForm({
       >
         {pending ? "Registering…" : "Register"}
       </button>
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && (
+        <p role="alert" className="text-sm text-red-600">
+          {state.error}
+        </p>
+      )}
     </form>
   );
 }

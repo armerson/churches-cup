@@ -51,7 +51,8 @@ export function FixtureControls({
   // Scheduling (pitch/time) is still useful even for a TBD match — e.g.
   // "Semi-final 1 is on Pitch 2 at 2pm" is known before the semi-finalists
   // are, so that control isn't gated on the teams being decided.
-  const teamsDecided = fixture.team1RegistrationId != null && fixture.team2RegistrationId != null;
+  const teamsDecided =
+    fixture.team1RegistrationId != null && fixture.team2RegistrationId != null;
 
   let mainControls: React.ReactNode = null;
   if (teamsDecided && canAct) {
@@ -70,7 +71,11 @@ export function FixtureControls({
       );
     } else if (fixture.score.status === "pending") {
       mainControls = (
-        <ResolveControls fixtureId={fixture.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} />
+        <ResolveControls
+          fixtureId={fixture.id}
+          orgSlug={orgSlug}
+          tournamentSlug={tournamentSlug}
+        />
       );
     }
   }
@@ -94,7 +99,10 @@ export function FixtureControls({
           // e.g. a confirmed result that turned out wrong) is exactly when
           // this gets used, so default it open in those cases rather than
           // making the admin find a toggle first.
-          defaultOpen={fixture.score?.status === "disputed" || (!canAct && fixture.score != null)}
+          defaultOpen={
+            fixture.score?.status === "disputed" ||
+            (!canAct && fixture.score != null)
+          }
         />
       )}
       {isAdmin && (
@@ -137,15 +145,30 @@ function ScheduleForm({
   orgSlug: string;
   tournamentSlug: string;
 }) {
-  const boundAction = assignFixtureSchedule.bind(null, fixtureId, orgSlug, tournamentSlug);
-  const [state, formAction, pending] = useActionState(boundAction, initialScoreActionState);
+  const boundAction = assignFixtureSchedule.bind(
+    null,
+    fixtureId,
+    orgSlug,
+    tournamentSlug,
+  );
+  const [state, formAction, pending] = useActionState(
+    boundAction,
+    initialScoreActionState,
+  );
 
   if (pitches.length === 0) {
-    return <p className="text-xs text-zinc-400">Add a pitch to schedule this fixture.</p>;
+    return (
+      <p className="text-xs text-zinc-400">
+        Add a pitch to schedule this fixture.
+      </p>
+    );
   }
 
   return (
-    <form action={formAction} className="flex flex-wrap items-center gap-1 text-xs">
+    <form
+      action={formAction}
+      className="flex flex-wrap items-center gap-1 text-xs"
+    >
       <span className="text-zinc-400">Pitch/time:</span>
       <select
         name="pitchId"
@@ -165,7 +188,11 @@ function ScheduleForm({
         defaultValue={toDatetimeLocalValue(currentScheduledAt)}
         className="rounded border border-zinc-300 px-1 py-0.5"
       />
-      <button type="submit" disabled={pending} className="rounded border border-zinc-300 px-2 py-0.5">
+      <button
+        type="submit"
+        disabled={pending}
+        className="rounded border border-zinc-300 px-2 py-0.5"
+      >
         {pending ? "…" : "Save"}
       </button>
       {state.error && <span className="text-red-600">{state.error}</span>}
@@ -217,6 +244,7 @@ function ScorerPicker({
       <span className="text-zinc-400">{label} goalscorers</span>
       <div className="flex items-center gap-1">
         <select
+          aria-label={`${label} goalscorer`}
           value=""
           onChange={(e) => {
             addScorer(e.target.value);
@@ -233,12 +261,14 @@ function ScorerPicker({
         <input
           type="text"
           placeholder="Or type a name"
+          aria-label={`${label} goalscorer name`}
           value={customName}
           onChange={(e) => setCustomName(e.target.value)}
           className="w-28 rounded border border-zinc-300 px-1 py-0.5"
         />
         <button
           type="button"
+          aria-label={`Add a goal for ${customName || label}`}
           onClick={() => {
             addScorer(customName);
             setCustomName("");
@@ -255,6 +285,7 @@ function ScorerPicker({
               type="button"
               key={name}
               onClick={() => removeOne(name)}
+              aria-label={`Remove one goal for ${name}`}
               className="rounded bg-zinc-100 px-2 py-0.5"
               title="Tap to remove one"
             >
@@ -288,29 +319,77 @@ function SubmitForm({
   orgSlug: string;
   tournamentSlug: string;
 }) {
-  const boundAction = submitScore.bind(null, fixtureId, orgSlug, tournamentSlug);
-  const [state, formAction, pending] = useActionState(boundAction, initialScoreActionState);
+  const boundAction = submitScore.bind(
+    null,
+    fixtureId,
+    orgSlug,
+    tournamentSlug,
+  );
+  const [state, formAction, pending] = useActionState(
+    boundAction,
+    initialScoreActionState,
+  );
 
   return (
     <form action={formAction} className="flex flex-col gap-2 text-xs">
       <div className="flex items-center gap-1">
-        <input name="score1" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
+        <input
+          name="score1"
+          aria-label={`${team1Name} score`}
+          type="number"
+          min={0}
+          required
+          className="w-12 rounded border border-zinc-300 px-1 py-0.5"
+        />
         <span>-</span>
-        <input name="score2" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
+        <input
+          name="score2"
+          aria-label={`${team2Name} score`}
+          type="number"
+          min={0}
+          required
+          className="w-12 rounded border border-zinc-300 px-1 py-0.5"
+        />
         {/* Only a knockout match needs a shootout to settle a level score —
             a group fixture just records the draw, see submit_score. */}
         {isKnockout && (
           <>
             <span className="text-zinc-400">pens (if level):</span>
-            <input name="penScore1" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
+            <input
+              name="penScore1"
+              aria-label={`${team1Name} penalty score`}
+              type="number"
+              min={0}
+              className="w-10 rounded border border-zinc-300 px-1 py-0.5"
+            />
             <span>-</span>
-            <input name="penScore2" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
+            <input
+              name="penScore2"
+              aria-label={`${team2Name} penalty score`}
+              type="number"
+              min={0}
+              className="w-10 rounded border border-zinc-300 px-1 py-0.5"
+            />
           </>
         )}
       </div>
-      <ScorerPicker label={team1Name} roster={team1Roster} fieldName="scorers1" initial={[]} />
-      <ScorerPicker label={team2Name} roster={team2Roster} fieldName="scorers2" initial={[]} />
-      <button type="submit" disabled={pending} className="w-fit rounded border border-zinc-300 px-2 py-0.5">
+      <ScorerPicker
+        label={team1Name}
+        roster={team1Roster}
+        fieldName="scorers1"
+        initial={[]}
+      />
+      <ScorerPicker
+        label={team2Name}
+        roster={team2Roster}
+        fieldName="scorers2"
+        initial={[]}
+      />
+      <button
+        type="submit"
+        disabled={pending}
+        className="w-fit rounded border border-zinc-300 px-2 py-0.5"
+      >
         {pending ? "…" : "Submit"}
       </button>
       {state.error && <span className="text-red-600">{state.error}</span>}
@@ -328,8 +407,18 @@ function ResolveControls({
   tournamentSlug: string;
 }) {
   const [showDispute, setShowDispute] = useState(false);
-  const boundConfirm = confirmScore.bind(null, fixtureId, orgSlug, tournamentSlug);
-  const boundDispute = disputeScore.bind(null, fixtureId, orgSlug, tournamentSlug);
+  const boundConfirm = confirmScore.bind(
+    null,
+    fixtureId,
+    orgSlug,
+    tournamentSlug,
+  );
+  const boundDispute = disputeScore.bind(
+    null,
+    fixtureId,
+    orgSlug,
+    tournamentSlug,
+  );
   const [confirmState, confirmAction, confirmPending] = useActionState(
     boundConfirm,
     initialScoreActionState,
@@ -342,27 +431,57 @@ function ResolveControls({
   if (showDispute) {
     return (
       <form action={disputeAction} className="flex items-center gap-1 text-xs">
-        <input name="note" type="text" placeholder="Reason" className="rounded border border-zinc-300 px-1 py-0.5" />
-        <button type="submit" disabled={disputePending} className="rounded border border-red-300 px-2 py-0.5 text-red-700">
+        <input
+          name="note"
+          aria-label="Reason for disputing this result"
+          type="text"
+          placeholder="Reason"
+          className="rounded border border-zinc-300 px-1 py-0.5"
+        />
+        <button
+          type="submit"
+          disabled={disputePending}
+          className="rounded border border-red-300 px-2 py-0.5 text-red-700"
+        >
           {disputePending ? "…" : "Submit dispute"}
         </button>
-        <button type="button" onClick={() => setShowDispute(false)} className="underline">
+        <button
+          type="button"
+          onClick={() => setShowDispute(false)}
+          className="underline"
+        >
           Cancel
         </button>
-        {disputeState.error && <span className="text-red-600">{disputeState.error}</span>}
+        {disputeState.error && (
+          <span role="alert" className="text-red-600">
+            {disputeState.error}
+          </span>
+        )}
       </form>
     );
   }
 
   return (
     <form action={confirmAction} className="flex items-center gap-2 text-xs">
-      <button type="submit" disabled={confirmPending} className="rounded border border-green-300 px-2 py-0.5 text-green-700">
+      <button
+        type="submit"
+        disabled={confirmPending}
+        className="rounded border border-green-300 px-2 py-0.5 text-green-700"
+      >
         {confirmPending ? "…" : "Confirm"}
       </button>
-      <button type="button" onClick={() => setShowDispute(true)} className="underline">
+      <button
+        type="button"
+        onClick={() => setShowDispute(true)}
+        className="underline"
+      >
         Dispute
       </button>
-      {confirmState.error && <span className="text-red-600">{confirmState.error}</span>}
+      {confirmState.error && (
+        <span role="alert" className="text-red-600">
+          {confirmState.error}
+        </span>
+      )}
     </form>
   );
 }
@@ -398,8 +517,16 @@ function AdminOverride({
   defaultOpen: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const boundAction = adminSetScore.bind(null, fixtureId, orgSlug, tournamentSlug);
-  const [state, formAction, pending] = useActionState(boundAction, initialScoreActionState);
+  const boundAction = adminSetScore.bind(
+    null,
+    fixtureId,
+    orgSlug,
+    tournamentSlug,
+  );
+  const [state, formAction, pending] = useActionState(
+    boundAction,
+    initialScoreActionState,
+  );
 
   if (!open) {
     return (
@@ -417,25 +544,69 @@ function AdminOverride({
     <form action={formAction} className="flex flex-col gap-2 text-xs">
       <div className="flex flex-wrap items-center gap-1">
         <span className="text-zinc-400">Admin:</span>
-        <input name="score1" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
+        <input
+          name="score1"
+          aria-label={`${team1Name} score`}
+          type="number"
+          min={0}
+          required
+          className="w-12 rounded border border-zinc-300 px-1 py-0.5"
+        />
         <span>-</span>
-        <input name="score2" type="number" min={0} required className="w-12 rounded border border-zinc-300 px-1 py-0.5" />
+        <input
+          name="score2"
+          aria-label={`${team2Name} score`}
+          type="number"
+          min={0}
+          required
+          className="w-12 rounded border border-zinc-300 px-1 py-0.5"
+        />
         {isKnockout && (
           <>
             <span className="text-zinc-400">pens (if level):</span>
-            <input name="penScore1" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
+            <input
+              name="penScore1"
+              aria-label={`${team1Name} penalty score`}
+              type="number"
+              min={0}
+              className="w-10 rounded border border-zinc-300 px-1 py-0.5"
+            />
             <span>-</span>
-            <input name="penScore2" type="number" min={0} className="w-10 rounded border border-zinc-300 px-1 py-0.5" />
+            <input
+              name="penScore2"
+              aria-label={`${team2Name} penalty score`}
+              type="number"
+              min={0}
+              className="w-10 rounded border border-zinc-300 px-1 py-0.5"
+            />
           </>
         )}
       </div>
-      <ScorerPicker label={team1Name} roster={team1Roster} fieldName="scorers1" initial={initialScorers1} />
-      <ScorerPicker label={team2Name} roster={team2Roster} fieldName="scorers2" initial={initialScorers2} />
+      <ScorerPicker
+        label={team1Name}
+        roster={team1Roster}
+        fieldName="scorers1"
+        initial={initialScorers1}
+      />
+      <ScorerPicker
+        label={team2Name}
+        roster={team2Roster}
+        fieldName="scorers2"
+        initial={initialScorers2}
+      />
       <div className="flex items-center gap-2">
-        <button type="submit" disabled={pending} className="rounded border border-zinc-300 px-2 py-0.5">
+        <button
+          type="submit"
+          disabled={pending}
+          className="rounded border border-zinc-300 px-2 py-0.5"
+        >
           {pending ? "…" : "Save as confirmed"}
         </button>
-        <button type="button" onClick={() => setOpen(false)} className="underline">
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="underline"
+        >
           Cancel
         </button>
       </div>

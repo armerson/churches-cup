@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { Skeleton } from "@/components/ui";
+import { Icon } from "@/components/icons";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -9,10 +12,16 @@ type Props = {
 
 export default function PaymentResultPage({ params, searchParams }: Props) {
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col items-center justify-center gap-3 p-8 text-center">
-      <Suspense fallback={<p className="text-sm text-zinc-400">Checking payment…</p>}>
-        <Result params={params} searchParams={searchParams} />
-      </Suspense>
+    <main className="page-container narrow">
+      <section className="card outcome-card">
+        <Icon name="shield" />
+        <Suspense fallback={<Skeleton cards={1} />}>
+          <Result params={params} searchParams={searchParams} />
+        </Suspense>
+        <Link href="/matchday" className="button">
+          Return to matchday
+        </Link>
+      </section>
     </main>
   );
 }
@@ -44,8 +53,8 @@ async function Result({ params, searchParams }: Props) {
       <>
         <h1 className="text-xl font-semibold">Payment cancelled</h1>
         <p className="text-sm text-zinc-500">
-          Your spot is still reserved for a little while — you can try paying again from your
-          team&rsquo;s registration.
+          Your spot is still reserved for a little while — you can try paying
+          again from your team&rsquo;s registration.
         </p>
       </>
     );
@@ -57,7 +66,8 @@ async function Result({ params, searchParams }: Props) {
     <>
       <h1 className="text-xl font-semibold">Processing payment…</h1>
       <p className="text-sm text-zinc-500">
-        This can take a few seconds. Refresh this page shortly if it doesn&rsquo;t update.
+        This can take a few seconds. Refresh this page shortly if it
+        doesn&rsquo;t update.
       </p>
     </>
   );

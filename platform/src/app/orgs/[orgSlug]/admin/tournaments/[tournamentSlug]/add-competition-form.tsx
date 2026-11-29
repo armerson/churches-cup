@@ -28,13 +28,24 @@ export function AddCompetitionForm({
   tournamentSlug: string;
   competitions: Competition[];
 }) {
-  const boundAction = addCompetition.bind(null, tournamentId, orgSlug, tournamentSlug);
-  const [state, formAction, pending] = useActionState(boundAction, initialState);
+  const boundAction = addCompetition.bind(
+    null,
+    tournamentId,
+    orgSlug,
+    tournamentSlug,
+  );
+  const [state, formAction, pending] = useActionState(
+    boundAction,
+    initialState,
+  );
   const startRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLInputElement>(null);
 
   return (
-    <form action={formAction} className="flex flex-col gap-3 rounded border border-zinc-200 p-3">
+    <form
+      action={formAction}
+      className="flex flex-col gap-3 rounded border border-zinc-200 p-3"
+    >
       <div className="flex items-end gap-2">
         <label className="flex flex-col gap-1 text-sm">
           Competition name
@@ -46,7 +57,11 @@ export function AddCompetitionForm({
             className="rounded border border-zinc-300 px-2 py-1"
           />
         </label>
-        <select name="format" defaultValue="knockout" className="rounded border border-zinc-300 px-2 py-1 text-sm">
+        <select
+          name="format"
+          defaultValue="knockout"
+          className="rounded border border-zinc-300 px-2 py-1 text-sm"
+        >
           <option value="knockout">Knockout</option>
           <option value="round_robin">Round robin</option>
           <option value="groups_then_knockout">Groups then knockout</option>
@@ -56,8 +71,9 @@ export function AddCompetitionForm({
       <div className="flex flex-col gap-2 border-t border-zinc-100 pt-2">
         <p className="text-sm font-medium">Which teams play in it?</p>
         <p className="text-xs text-zinc-500">
-          Based on where a team finishes in its group once group fixtures are confirmed. 1st
-          place is the group winner. Pick a preset, or set the range by hand below.
+          Based on where a team finishes in its group once group fixtures are
+          confirmed. 1st place is the group winner. Pick a preset, or set the
+          range by hand below.
         </p>
         <div className="flex flex-wrap gap-1">
           {PRESETS.map((p) => (
@@ -102,15 +118,22 @@ export function AddCompetitionForm({
 
       {competitions.length > 0 && (
         <div className="flex flex-col gap-2 border-t border-zinc-100 pt-2">
-          <p className="text-sm font-medium">Also take another competition&apos;s early losers?</p>
+          <p className="text-sm font-medium">
+            Also take another competition&apos;s early losers?
+          </p>
           <p className="text-xs text-zinc-500">
-            Optional — use this for a Shield-style competition, e.g. 3rd place per group (above)
-            plus whoever loses their first match in the Championship. It fills in automatically
-            once that competition&apos;s first round is fully confirmed — nothing to click.
+            Optional — use this for a Shield-style competition, e.g. 3rd place
+            per group (above) plus whoever loses their first match in the
+            Championship. It fills in automatically once that competition&apos;s
+            first round is fully confirmed — nothing to click.
           </p>
           <label className="flex flex-col gap-1 text-sm">
             Round-1 losers from
-            <select name="feederCompetitionId" defaultValue="" className="rounded border border-zinc-300 px-2 py-1">
+            <select
+              name="feederCompetitionId"
+              defaultValue=""
+              className="rounded border border-zinc-300 px-2 py-1"
+            >
               <option value="">— none —</option>
               {competitions.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -129,7 +152,11 @@ export function AddCompetitionForm({
       >
         {pending ? "Adding…" : "Add competition"}
       </button>
-      {state.error && <p className="text-xs text-red-600">{state.error}</p>}
+      {state.error && (
+        <p role="alert" className="text-xs text-red-600">
+          {state.error}
+        </p>
+      )}
     </form>
   );
 }

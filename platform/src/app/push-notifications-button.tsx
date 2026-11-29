@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { subscribeToPushAction, unsubscribeFromPushAction } from "./push-actions";
+import {
+  subscribeToPushAction,
+  unsubscribeFromPushAction,
+} from "./push-actions";
 
 // Base64url (the format applicationServerKey needs) -> Uint8Array.
 // pushManager.subscribe() requires the VAPID public key as raw bytes,
@@ -15,7 +18,8 @@ function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-type Status = "checking" | "unsupported" | "subscribed" | "unsubscribed" | "denied";
+type Status =
+  "checking" | "unsupported" | "subscribed" | "unsubscribed" | "denied";
 
 export function PushNotificationsButton() {
   const [status, setStatus] = useState<Status>("checking");
@@ -57,7 +61,12 @@ export function PushNotificationsButton() {
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
       });
-      await subscribeToPushAction(subscription.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } });
+      await subscribeToPushAction(
+        subscription.toJSON() as {
+          endpoint: string;
+          keys: { p256dh: string; auth: string };
+        },
+      );
       setStatus("subscribed");
     } finally {
       setPending(false);
@@ -79,20 +88,26 @@ export function PushNotificationsButton() {
     }
   }
 
-  if (status === "checking" || status === "unsupported" || !vapidPublicKey) return null;
+  if (status === "checking" || status === "unsupported" || !vapidPublicKey)
+    return null;
 
   if (status === "denied") {
     return (
       <p className="text-xs text-zinc-500">
-        Notifications are blocked for this site — enable them in your browser settings to get fixture and
-        announcement alerts.
+        Notifications are blocked for this site — enable them in your browser
+        settings to get fixture and announcement alerts.
       </p>
     );
   }
 
   if (status === "subscribed") {
     return (
-      <button type="button" onClick={disable} disabled={pending} className="text-sm text-zinc-500 underline">
+      <button
+        type="button"
+        onClick={disable}
+        disabled={pending}
+        className="text-sm text-zinc-500 underline"
+      >
         {pending ? "…" : "Turn off notifications"}
       </button>
     );

@@ -1,7 +1,9 @@
 import "server-only";
+import { readBranding, type TournamentBranding } from "./branding";
 import { createClient } from "./supabase/server";
 
 export type TournamentDetail = {
+  branding: TournamentBranding;
   id: string;
   name: string;
   status: string;
@@ -32,7 +34,7 @@ export async function getTournamentBySlug(
     .select(
       `id, name, status, format, age_category, max_teams, starts_at, ends_at, venue,
        entry_fee_cents, registration_closes_at, website_registration_opens_at,
-       app_registration_opens_at, is_public, organisations!inner(slug, name)`,
+       app_registration_opens_at, is_public, settings, organisations!inner(slug, name)`,
     )
     .eq("slug", tournamentSlug)
     .eq("organisations.slug", orgSlug)
@@ -45,6 +47,7 @@ export async function getTournamentBySlug(
     : data.organisations;
 
   return {
+    branding: readBranding(data.settings),
     id: data.id,
     name: data.name,
     status: data.status,
@@ -63,7 +66,9 @@ export async function getTournamentBySlug(
   };
 }
 
-export async function getRegistrationCount(tournamentId: string): Promise<number> {
+export async function getRegistrationCount(
+  tournamentId: string,
+): Promise<number> {
   const supabase = await createClient();
   const { count } = await supabase
     .from("registrations")
@@ -73,7 +78,9 @@ export async function getRegistrationCount(tournamentId: string): Promise<number
   return count ?? 0;
 }
 
-export async function getMyRegisteredTeamIds(tournamentId: string): Promise<Set<string>> {
+export async function getMyRegisteredTeamIds(
+  tournamentId: string,
+): Promise<Set<string>> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("registrations")
@@ -82,9 +89,16 @@ export async function getMyRegisteredTeamIds(tournamentId: string): Promise<Set<
   return new Set((data ?? []).map((r) => r.team_id));
 }
 
-export type OrgTournamentSummary = { id: string; name: string; slug: string; status: string };
+export type OrgTournamentSummary = {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+};
 
-export async function listOrgTournaments(orgId: string): Promise<OrgTournamentSummary[]> {
+export async function listOrgTournaments(
+  orgId: string,
+): Promise<OrgTournamentSummary[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("tournaments")
@@ -110,11 +124,15 @@ export type TournamentTemplate = {
   isPublic: boolean;
 };
 
-export async function listOrgTournamentTemplates(orgId: string): Promise<TournamentTemplate[]> {
+export async function listOrgTournamentTemplates(
+  orgId: string,
+): Promise<TournamentTemplate[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("tournaments")
-    .select("id, name, format, age_category, max_teams, venue, entry_fee_cents, is_public")
+    .select(
+      "id, name, format, age_category, max_teams, venue, entry_fee_cents, is_public",
+    )
     .eq("org_id", orgId)
     .order("created_at", { ascending: false });
 
@@ -180,9 +198,14 @@ export async function getTournamentAdminView(
   const [competitions, pitches] = await Promise.all([
     supabase
       .from("competitions")
-      .select("id, name, format, advance_from_position_start, advance_from_position_end, feeder_competition_id")
+      .select(
+        "id, name, format, advance_from_position_start, advance_from_position_end, feeder_competition_id",
+      )
       .eq("tournament_id", tournament.id),
-    supabase.from("pitches").select("id, name, colour").eq("tournament_id", tournament.id),
+    supabase
+      .from("pitches")
+      .select("id, name, colour")
+      .eq("tournament_id", tournament.id),
   ]);
 
   return {
@@ -202,6 +225,9 @@ export async function getTournamentAdminView(
 // Public tournament discovery (brief §12) — every org's public tournaments,
 // most recently created first.
 export type DiscoverableTournament = {
+  branding: TournamentBranding;
+  venueName: string;
+  entryFeeCents: number;
   id: string;
   name: string;
   slug: string;
@@ -211,19 +237,31 @@ export type DiscoverableTournament = {
   orgSlug: string;
 };
 
-export async function listPublicTournaments(): Promise<DiscoverableTournament[]> {
+export async function listPublicTournaments(): Promise<
+  DiscoverableTournament[]
+> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("tournaments")
-    .select("id, name, slug, status, starts_at, organisations!inner(slug, name)")
+    .select(
+      "id, name, slug, status, starts_at, venue, entry_fee_cents, settings, organisations!inner(slug, name)",
+    )
     .eq("is_public", true)
     .order("starts_at", { ascending: true, nullsFirst: false });
 
-  if (error || !data) return [];
+  if (error) throw error;
+  if (!data) return [];
 
   return data.map((row) => {
-    const org = Array.isArray(row.organisations) ? row.organisations[0] : row.organisations;
+    const org = Array.isArray(row.organisations)
+      ? row.organisations[0]
+      : row.organisations;
     return {
+      branding: readBranding(row.settings),
+      venueName:
+        (row.venue as { name?: string } | null)?.name ??
+        "Venue to be announced",
+      entryFeeCents: row.entry_fee_cents,
       id: row.id,
       name: row.name,
       slug: row.slug,

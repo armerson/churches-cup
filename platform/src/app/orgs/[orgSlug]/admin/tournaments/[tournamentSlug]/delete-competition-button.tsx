@@ -15,7 +15,13 @@ export function DeleteCompetitionButton({
   competitionId: string;
   competitionName: string;
 }) {
-  const boundAction = deleteCompetition.bind(null, tournamentId, orgSlug, tournamentSlug, competitionId);
+  const boundAction = deleteCompetition.bind(
+    null,
+    tournamentId,
+    orgSlug,
+    tournamentSlug,
+    competitionId,
+  );
   return (
     <form
       action={boundAction}
