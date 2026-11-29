@@ -362,3 +362,45 @@ export async function getMyBlocks(): Promise<BlockedUser[]> {
   const nameById = new Map((profiles ?? []).map((p) => [p.id, p.full_name || "A participant"]));
   return userIds.map((userId) => ({ userId, name: nameById.get(userId) ?? "A participant" }));
 }
+
+export type ModerationLogEntry = {
+  id: string;
+  actorName: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  createdAt: string;
+};
+
+// moderation_audit_log's own RLS ("org moderators view their org's
+// moderation log") is the real gate; this is a plain RLS-respecting
+// read, same as every other admin-facing list in this app. Every row
+// here was written by moderate_post()/moderate_comment()/
+// resolve_report() themselves (20261129260000) — nothing in the app
+// ever writes this table directly (no grant exists for that).
+export async function getModerationLog(orgId: string): Promise<ModerationLogEntry[]> {
+  const supabase = await createClient();
+  const { data: rows } = await supabase
+    .from("moderation_audit_log")
+    .select("id, actor_user_id, action, target_type, target_id, created_at")
+    .eq("org_id", orgId)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (!rows || rows.length === 0) return [];
+
+  const actorIds = [...new Set(rows.map((r) => r.actor_user_id).filter((id): id is string => id != null))];
+  const { data: profiles } =
+    actorIds.length > 0
+      ? await supabase.from("profiles").select("id, full_name").in("id", actorIds)
+      : { data: [] as { id: string; full_name: string | null }[] };
+  const nameById = new Map((profiles ?? []).map((p) => [p.id, p.full_name || "An admin"]));
+
+  return rows.map((r) => ({
+    id: r.id,
+    actorName: r.actor_user_id ? (nameById.get(r.actor_user_id) ?? "An admin") : "An admin",
+    action: r.action,
+    targetType: r.target_type,
+    targetId: r.target_id,
+    createdAt: r.created_at,
+  }));
+}

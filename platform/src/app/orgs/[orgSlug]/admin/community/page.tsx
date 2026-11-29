@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { isOrgAdmin } from "@/lib/orgs";
 import { getOrgIdBySlug } from "@/lib/tournaments";
-import { getOrgReports, getOrgPendingPosts } from "@/lib/community";
+import { getOrgReports, getOrgPendingPosts, getModerationLog } from "@/lib/community";
 import { PageHeading, Skeleton, EmptyState } from "@/components/ui";
 import { resolveReportAction, moderatePendingPostAction } from "./actions";
 
@@ -39,7 +39,11 @@ async function ModerationContent({ params }: Props) {
   const orgId = await getOrgIdBySlug(orgSlug);
   if (!orgId) notFound();
 
-  const [reports, pendingPosts] = await Promise.all([getOrgReports(orgId), getOrgPendingPosts(orgId)]);
+  const [reports, pendingPosts, log] = await Promise.all([
+    getOrgReports(orgId),
+    getOrgPendingPosts(orgId),
+    getModerationLog(orgId),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -112,6 +116,31 @@ async function ModerationContent({ params }: Props) {
           </ul>
         )}
       </section>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="font-medium">Activity log</h2>
+        {log.length === 0 ? (
+          <p className="text-sm text-zinc-500">No moderation actions yet.</p>
+        ) : (
+          <ul className="flex flex-col gap-1 text-xs text-zinc-500">
+            {log.map((entry) => (
+              <li key={entry.id}>
+                {reportTime(entry.createdAt)} · {entry.actorName} {ACTION_LABEL[entry.action] ?? entry.action}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
+
+const ACTION_LABEL: Record<string, string> = {
+  post_approved: "approved a pending post",
+  post_removed: "removed a post",
+  post_restored: "restored a post",
+  comment_removed: "removed a comment",
+  comment_restored: "restored a comment",
+  report_actioned: "marked a report as actioned",
+  report_dismissed: "dismissed a report",
+};

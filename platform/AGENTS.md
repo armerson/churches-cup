@@ -514,11 +514,29 @@ several real gaps, closed in this order (each independently verified):
 **Still open, deliberately not fixed this pass** (lower priority, or
 genuinely need a product decision first): no reports-queue
 pagination; no post editing (delete-and-repost only); no image upload
-(pasted URL only); no moderation audit trail; the notices/posts
-convergence question above; and none of this has been exercised
-against a real browser session yet — only the local RLS harness,
-`npm test`, typecheck, build, and curl-level render checks against the
-real Supabase project.
+(pasted URL only); the notices/posts convergence question above; and
+none of this has been exercised against a real browser session yet —
+only the local RLS harness, `npm test`, typecheck, build, and
+curl-level render checks against the real Supabase project.
+
+## Moderation audit trail (closed the gap above)
+
+`20261129260000_moderation_audit_log.sql` — `moderation_audit_log`
+(org_id, actor_user_id, action, target_type/id, created_at), written
+from inside `moderate_post()`/`moderate_comment()`/`resolve_report()`
+themselves — each already-trusted SECURITY DEFINER function just does
+one more thing on the way out, the same `audit_log` pattern used
+elsewhere in this schema for other admin actions. **No INSERT grant
+for `authenticated` at all** — only those three functions write it; a
+direct insert would let anyone forge an entry claiming an action they
+never took (or aren't even authorised to take). Surfaced as an
+"Activity log" section on `/orgs/[orgSlug]/admin/community`
+(`getModerationLog()` in `lib/community.ts`, resolving actor names via
+`profiles` the same way the rest of the community feed does).
+Verified locally: approving a pending post, removing a post, removing
+a comment, and resolving a report each produce exactly one correctly-
+labelled row; a non-moderator sees none of it and a direct forged
+insert is rejected outright by the missing GRANT, not just by RLS.
 
 ## What step 4 actually built — team profiles
 
