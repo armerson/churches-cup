@@ -276,6 +276,15 @@ genuinely new:
 
 ## Match length and finish times
 
+Tournament workspaces also expose **Date & timings** before fixture generation.
+The event window and independent group/knockout scheduling defaults live in
+`tournaments.settings.schedule`; saving that plan does not reschedule fixtures.
+Use `lib/tournament-schedule.ts` for validating the plan and converting UK wall
+times to/from UTC, including BST, rather than the server/browser local timezone.
+Public overview/match-centre summaries distinguish planned starts from each
+fixture's actual kickoff. `tests/tournament-schedule.test.mjs` covers the plan,
+stage slot lengths/gaps, UK clock changes, and exact-tournament authorization.
+
 `fixtures.duration_minutes` (`20261129200000_fixture_duration.sql`)
 persists the match length each scheduling tool actually used — before
 this, every bulk scheduler (groups/league/knockouts) asked for a match

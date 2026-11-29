@@ -1,3 +1,5 @@
+import { TournamentSchedule } from "@/components/tournament-schedule";
+import { ScheduleSettingsForm } from "./schedule-settings-form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -121,6 +123,7 @@ async function AdminContent({ params }: Props) {
           View public tournament
         </Link>
       </header>
+      <TournamentSchedule startsAt={tournament.startsAt} endsAt={tournament.endsAt} schedule={tournament.schedule} />
       <div className="match-stats">
         <div className="stat">
           <strong>{tournament.competitions.length}</strong>
@@ -136,6 +139,7 @@ async function AdminContent({ params }: Props) {
         </div>
       </div>
       <nav className="admin-setup-steps" aria-label="Tournament setup">
+        <a href="#date-timings"><Icon name="clock" />Date &amp; timings</a>
         <a href="#competitions">
           <Icon name="trophy" />
           Competitions
@@ -150,6 +154,10 @@ async function AdminContent({ params }: Props) {
         </a>
       </nav>
       <div className="admin-workspace">
+        <section id="date-timings" className="admin-section wide">
+          <h2>Date &amp; timings</h2>
+          <ScheduleSettingsForm tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} startsAt={tournament.startsAt} endsAt={tournament.endsAt} schedule={tournament.schedule} />
+        </section>
         {tournament.status === "draft" && (
           <PublishButton orgSlug={orgSlug} tournamentSlug={tournamentSlug} />
         )}
@@ -248,6 +256,7 @@ async function AdminContent({ params }: Props) {
 
         <section id="scheduling" className="admin-section wide">
           <h2>Fixtures &amp; scheduling</h2>
+          <p className="text-sm muted">Generate fixtures first, then apply the saved stage starts, match lengths and gaps. Scheduling updates fixture kick-off and finish times; the overall event window is set above.</p>
           {(lastGroupKickoff || lastKickoffByCompetition.length > 0) && (
             <p className="text-xs text-zinc-500">
               Last scheduled kickoff —
@@ -271,6 +280,7 @@ async function AdminContent({ params }: Props) {
               competitions={tournament.competitions}
             />
             <ScheduleGroupsForm
+              schedule={tournament.schedule}
               tournamentId={tournament.id}
               orgSlug={orgSlug}
               tournamentSlug={tournamentSlug}
@@ -278,6 +288,7 @@ async function AdminContent({ params }: Props) {
               pitches={tournament.pitches}
             />
             <ScheduleLeagueForm
+              schedule={tournament.schedule}
               tournamentId={tournament.id}
               orgSlug={orgSlug}
               tournamentSlug={tournamentSlug}
@@ -285,6 +296,7 @@ async function AdminContent({ params }: Props) {
               pitches={tournament.pitches}
             />
             <ScheduleKnockoutsForm
+              schedule={tournament.schedule}
               tournamentId={tournament.id}
               orgSlug={orgSlug}
               tournamentSlug={tournamentSlug}

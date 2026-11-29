@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import type { CSSProperties, ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
-import type { TournamentBranding } from "@/lib/branding";
+import { DEFAULT_BRANDING, type TournamentBranding } from "@/lib/branding";
 export function PageHeading({
   eyebrow,
   title,
@@ -152,7 +152,13 @@ export function TournamentHero({
     >
       <div
         className="hero-photo"
-        style={{ backgroundImage: `url("${branding.coverImageUrl}")` }}
+        style={{
+          backgroundImage: `url("${branding.coverImageUrl}")`,
+          backgroundPosition:
+            branding.coverImageUrl === DEFAULT_BRANDING.coverImageUrl
+              ? "center 18%"
+              : undefined,
+        }}
       />
       <div className="tournament-hero-content">
         <div className="hero-topline">

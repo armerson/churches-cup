@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { DEFAULT_SCHEDULE, type TournamentSchedule } from "@/lib/tournament-schedule";
 import { bulkScheduleLeague, type FormState } from "../../actions";
 import type { Pitch } from "@/lib/tournaments";
 
@@ -19,12 +20,14 @@ export function ScheduleLeagueForm({
   tournamentSlug,
   hasLeagueFixtures,
   pitches,
+  schedule = DEFAULT_SCHEDULE,
 }: {
   tournamentId: string;
   orgSlug: string;
   tournamentSlug: string;
   hasLeagueFixtures: boolean;
   pitches: Pitch[];
+  schedule?: TournamentSchedule;
 }) {
   const boundAction = bulkScheduleLeague.bind(null, tournamentId, orgSlug, tournamentSlug);
   const [state, formAction, pending] = useActionState(boundAction, initialState);
@@ -39,14 +42,15 @@ export function ScheduleLeagueForm({
   return (
     <form action={formAction} className="flex flex-col gap-3 rounded border border-zinc-200 p-3">
       <p className="text-sm font-medium">Schedule league fixtures across matchdays</p>
+      <p className="text-xs muted">All dates and times are UK time. Change the values below for this scheduling pass.</p>
       <div className="flex flex-wrap items-end gap-2 text-sm">
         <label className="flex flex-col gap-1">
           Match length (min)
-          <input name="matchMinutes" type="number" min={1} defaultValue={20} required className="w-24 rounded border border-zinc-300 px-2 py-1" />
+          <input name="matchMinutes" type="number" min={1} defaultValue={schedule.groupMatchMinutes} required className="w-24 rounded border border-zinc-300 px-2 py-1" />
         </label>
         <label className="flex flex-col gap-1">
           Gap between matches (min)
-          <input name="gapMinutes" type="number" min={0} defaultValue={5} required className="w-24 rounded border border-zinc-300 px-2 py-1" />
+          <input name="gapMinutes" type="number" min={0} defaultValue={schedule.groupGapMinutes} required className="w-24 rounded border border-zinc-300 px-2 py-1" />
         </label>
         <label className="flex flex-col gap-1">
           Days between matchdays
@@ -54,7 +58,8 @@ export function ScheduleLeagueForm({
         </label>
         <label className="flex flex-col gap-1">
           First matchday kickoff
-          <input name="startAt" type="datetime-local" required className="rounded border border-zinc-300 px-2 py-1" />
+          <input name="startAt" type="datetime-local"
+            defaultValue={schedule.groupStartAt} required className="rounded border border-zinc-300 px-2 py-1" />
         </label>
       </div>
 

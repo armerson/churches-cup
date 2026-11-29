@@ -1,9 +1,11 @@
 import "server-only";
 import { readBranding, type TournamentBranding } from "./branding";
+import { readSchedule, type TournamentSchedule } from "./tournament-schedule";
 import { createClient } from "./supabase/server";
 
 export type TournamentDetail = {
   branding: TournamentBranding;
+  schedule: TournamentSchedule;
   id: string;
   name: string;
   status: string;
@@ -49,6 +51,7 @@ export async function getTournamentBySlug(
 
   return {
     branding: readBranding(data.settings),
+    schedule: readSchedule(data.settings),
     id: data.id,
     name: data.name,
     status: data.status,
@@ -228,6 +231,8 @@ export async function getTournamentAdminView(
 // most recently created first.
 export type DiscoverableTournament = {
   branding: TournamentBranding;
+  schedule: TournamentSchedule;
+  endsAt: string | null;
   venueName: string;
   entryFeeCents: number;
   id: string;
@@ -246,7 +251,7 @@ export async function listPublicTournaments(): Promise<
   const { data, error } = await supabase
     .from("tournaments")
     .select(
-      "id, name, slug, status, starts_at, venue, entry_fee_cents, settings, organisations!inner(slug, name)",
+      "id, name, slug, status, starts_at, ends_at, venue, entry_fee_cents, settings, organisations!inner(slug, name)",
     )
     .eq("is_public", true)
     .in("status", ["registration_open", "in_progress", "completed"])
@@ -261,6 +266,8 @@ export async function listPublicTournaments(): Promise<
       : row.organisations;
     return {
       branding: readBranding(row.settings),
+      schedule: readSchedule(row.settings),
+      endsAt: row.ends_at,
       venueName:
         (row.venue as { name?: string } | null)?.name ??
         "Venue to be announced",

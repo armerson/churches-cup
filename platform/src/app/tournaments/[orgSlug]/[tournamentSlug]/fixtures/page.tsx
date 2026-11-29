@@ -1,3 +1,4 @@
+import { TournamentSchedule } from "@/components/tournament-schedule";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -226,6 +227,7 @@ async function FixturesContent({ params }: Props) {
           </span>
         </div>
       </TournamentHero>
+      <TournamentSchedule startsAt={tournament.startsAt} endsAt={tournament.endsAt} schedule={tournament.schedule} />
       {notices.length > 0 && (
         <details className="notice announcement-notices">
           <summary className="flex gap-2 items-center">

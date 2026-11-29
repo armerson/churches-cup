@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { parseUKDateTime } from "@/lib/tournament-schedule";
 import { createClient } from "@/lib/supabase/server";
 import { advanceBracket, maybeAutoGenerateGroupFedCompetitions } from "@/lib/bracket";
 import { isOrgAdmin } from "@/lib/orgs";
@@ -246,9 +247,9 @@ export async function assignFixtureSchedule(
 
   const pitchId = String(formData.get("pitchId") ?? "").trim() || null;
   const scheduledAtRaw = String(formData.get("scheduledAt") ?? "").trim();
-  // <input type="datetime-local"> gives a bare local string with no
-  // timezone — same issue and fix as the tournament dates form.
-  const scheduledAt = scheduledAtRaw ? new Date(scheduledAtRaw).toISOString() : null;
+  const localStart = scheduledAtRaw ? parseUKDateTime(scheduledAtRaw) : null;
+  if (scheduledAtRaw && !localStart) return { error: "Choose a valid UK kickoff time, outside the clock-change hour." };
+  const scheduledAt = localStart?.toISOString() ?? null;
   const durationRaw = String(formData.get("durationMinutes") ?? "").trim();
   const durationMinutes = durationRaw ? Number.parseInt(durationRaw, 10) : null;
 
