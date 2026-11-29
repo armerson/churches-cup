@@ -566,6 +566,58 @@ isn't summarised yet — only the knockout stage is examined.
   finishing position isn't summarised in "achievements" yet, only
   knockout results.
 
+## Team invite links — community access for non-managers
+
+Closed a real gap in the community platform's access model:
+`is_org_participant()` only ever recognised an org role or a **team
+manager** — an ordinary player or supporter had no route into that
+org's community at all, no matter how involved they were with a real
+team. `20261129250000_team_invite_links.sql` adds a team-manager-driven
+invite instead of open signup — "controlled community membership", not
+anyone-can-join:
+
+- `team_invite_links` — one durable link per team (`team_id` is the
+  primary key), not a one-time code. Regenerating is just upserting a
+  new token onto the same row, which immediately invalidates the old
+  link (verified: the pre-regeneration token stops resolving, a new
+  signup attempting to use it gets a clear "no longer valid" error, not
+  a confusing failure). **No SELECT policy or grant at all** — if there
+  were one, `select *` would hand out every team's token to anyone;
+  resolving a token only ever happens through
+  `get_team_by_invite_token()` (SECURITY DEFINER, looks up the EXACT
+  token a caller already has from the URL, never lists them), public
+  enough to grant to `anon` since it can't enumerate anything.
+- `team_supporters` — the actual membership this grants: no
+  roster/schedule/profile-editing rights, just `is_org_participant()`
+  eligibility for a team's own org. **Deliberately no INSERT grant for
+  `authenticated` at all** — a plain `user_id = auth.uid()` WITH CHECK
+  would let anyone add themselves as a supporter of ANY team with no
+  invite involved whatsoever, defeating the entire point of this being
+  invite-controlled. The only INSERT path is `join_team_via_invite()`'s
+  own SECURITY DEFINER insert. A supporter CAN leave on their own
+  (direct DELETE, RLS-gated to their own row) — leaving doesn't need
+  the same protection joining does.
+- `is_org_participant()` (step 1) now also recognises a supporter of a
+  team with an active (non-withdrawn/cancelled, same bar
+  `20261129220000` added for managers) registration in that org.
+- `/teams/[teamId]`'s manager-only "Invite supporters" section shows
+  the current link (or offers to create one) and a supporter count;
+  `/invite/[token]` is the public landing page — resolves the token,
+  shows "Join `<team>`'s community", and (if already a member) says so
+  instead of re-offering to join.
+- **Caught a real bug while verifying, the same pattern as the last two
+  migrations**: nothing new this time — the three-part verification
+  (direct-insert rejection, token-regeneration invalidating the old
+  link with a clear error, and the full join → see-own-row →
+  manager-sees-supporter → leave → participation-revoked lifecycle)
+  passed cleanly on the first real run against the local harness.
+- **Known limitation, not fixed this slice**: clicking "Join" while
+  signed out redirects to `/sign-in` and loses the invite link's
+  context — there's no redirect-back-after-auth plumbing in this app
+  yet. The landing page tells a signed-out visitor to sign in/up and
+  then revisit the same (durable) link, which works, just isn't
+  seamless.
+
 # Security model — read this before touching auth or payments
 
 **Row Level Security is the real authorization boundary. Anything in the

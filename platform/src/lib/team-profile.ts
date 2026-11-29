@@ -134,3 +134,48 @@ export async function getTeamHistory(teamId: string): Promise<TeamHistoryEntry[]
   }
   return entries;
 }
+
+export type InvitePreview = { teamId: string; teamName: string; alreadyJoined: boolean };
+
+// Public — resolves a token from an /invite/[token] URL via
+// get_team_by_invite_token() (SECURITY DEFINER; team_invite_links
+// itself has no public SELECT at all, see the migration) before
+// anyone commits to joining anything.
+export async function getInvitePreview(token: string): Promise<InvitePreview | null> {
+  const supabase = await createClient();
+  const { data: rows } = await supabase.rpc("get_team_by_invite_token", { p_token: token });
+  const row = rows?.[0];
+  if (!row) return null;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  let alreadyJoined = false;
+  if (user) {
+    const { data: existing } = await supabase
+      .from("team_supporters")
+      .select("team_id")
+      .eq("team_id", row.team_id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    alreadyJoined = existing != null;
+  }
+
+  return { teamId: row.team_id, teamName: row.team_name, alreadyJoined };
+}
+
+export type TeamInvite = { token: string; supporterCount: number };
+
+// Manager-only (team_invite_links' RLS already restricts reads to
+// manages_team(), and team_supporters' own "team managers view their
+// own team's supporters" policy does the same for the count) — null if
+// this team's manager has never generated a link yet.
+export async function getTeamInvite(teamId: string): Promise<TeamInvite | null> {
+  const supabase = await createClient();
+  const [{ data: link }, { count }] = await Promise.all([
+    supabase.from("team_invite_links").select("token").eq("team_id", teamId).maybeSingle(),
+    supabase.from("team_supporters").select("*", { count: "exact", head: true }).eq("team_id", teamId),
+  ]);
+  if (!link) return null;
+  return { token: link.token, supporterCount: count ?? 0 };
+}

@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { randomBytes } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 
 export type FormState = { error: string | null };
@@ -55,5 +56,17 @@ export async function unfollowTeamAction(teamId: string) {
   if (!user) redirect("/sign-in");
 
   await supabase.from("team_follows").delete().eq("team_id", teamId).eq("user_id", user.id);
+  redirect(`/teams/${teamId}`);
+}
+
+// team_invite_links' own RLS ("team managers manage their own invite
+// link") is the real gate. Upserting with a fresh token is how
+// "regenerate" works — same row (team_id is the primary key), new
+// token, so the old link stops resolving immediately (see
+// get_team_by_invite_token()).
+export async function createOrRegenerateInviteAction(teamId: string) {
+  const supabase = await createClient();
+  const token = randomBytes(18).toString("base64url");
+  await supabase.from("team_invite_links").upsert({ team_id: teamId, token });
   redirect(`/teams/${teamId}`);
 }

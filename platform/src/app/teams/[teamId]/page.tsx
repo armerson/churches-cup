@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getTeamProfile, getTeamHistory } from "@/lib/team-profile";
+import { getTeamProfile, getTeamHistory, getTeamInvite } from "@/lib/team-profile";
 import { PageHeading, Skeleton, TeamCrest, StatusBadge } from "@/components/ui";
 import { FollowButton } from "./follow-button";
 import { EditProfileForm } from "./edit-profile-form";
+import { InviteSection } from "./invite-section";
 
 type Props = { params: Promise<{ teamId: string }> };
 
@@ -22,7 +23,10 @@ async function TeamProfileContent({ params }: Props) {
   const profile = await getTeamProfile(teamId);
   if (!profile) notFound();
 
-  const history = await getTeamHistory(teamId);
+  const [history, invite] = await Promise.all([
+    getTeamHistory(teamId),
+    profile.canEdit ? getTeamInvite(teamId) : Promise.resolve(null),
+  ]);
   const championships = history.filter((h) => h.isChampion);
 
   return (
@@ -79,6 +83,7 @@ async function TeamProfileContent({ params }: Props) {
         )}
       </section>
 
+      {profile.canEdit && <InviteSection teamId={profile.teamId} invite={invite} />}
       {profile.canEdit && <EditProfileForm profile={profile} />}
     </>
   );
