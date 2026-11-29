@@ -12,6 +12,19 @@ export function kickoffLabel(iso: string | null) {
       })
     : "Kick-off TBC";
 }
+// Only shown once a fixture has BOTH a kickoff time and a known match
+// length — durationMinutes is null for anything scheduled before this
+// was added, or a fixture an admin hand-scheduled without entering one,
+// so this stays silent rather than guessing a length.
+export function finishLabel(iso: string | null, durationMinutes: number | null): string | null {
+  if (!iso || durationMinutes == null) return null;
+  const finish = new Date(new Date(iso).getTime() + durationMinutes * 60_000);
+  return finish.toLocaleString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/London",
+  });
+}
 function scorerSummary(names: string[]) {
   const counts = new Map<string, number>();
   for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
@@ -101,7 +114,14 @@ export function MatchCard({
         s?.scorers2.length ||
         s?.status === "disputed") && (
         <div className="match-details stack !gap-2">
-          {f.pitchName && <span>{kickoffLabel(f.scheduledAt)}</span>}
+          {f.pitchName && (
+            <span>
+              {kickoffLabel(f.scheduledAt)}
+              {finishLabel(f.scheduledAt, f.durationMinutes) && (
+                <> – {finishLabel(f.scheduledAt, f.durationMinutes)}</>
+              )}
+            </span>
+          )}
           {pens && (
             <span>
               Penalties: {s!.penScore1}–{s!.penScore2}

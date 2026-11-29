@@ -111,6 +111,7 @@ export function FixtureControls({
           pitches={pitches}
           currentPitchId={fixture.pitchId}
           currentScheduledAt={fixture.scheduledAt}
+          currentDurationMinutes={fixture.durationMinutes}
           orgSlug={orgSlug}
           tournamentSlug={tournamentSlug}
         />
@@ -135,6 +136,7 @@ function ScheduleForm({
   pitches,
   currentPitchId,
   currentScheduledAt,
+  currentDurationMinutes,
   orgSlug,
   tournamentSlug,
 }: {
@@ -142,6 +144,7 @@ function ScheduleForm({
   pitches: Pitch[];
   currentPitchId: string | null;
   currentScheduledAt: string | null;
+  currentDurationMinutes: number | null;
   orgSlug: string;
   tournamentSlug: string;
 }) {
@@ -187,6 +190,14 @@ function ScheduleForm({
         type="datetime-local"
         defaultValue={toDatetimeLocalValue(currentScheduledAt)}
         className="rounded border border-zinc-300 px-1 py-0.5"
+      />
+      <input
+        name="durationMinutes"
+        type="number"
+        min={1}
+        placeholder="mins"
+        defaultValue={currentDurationMinutes ?? ""}
+        className="w-16 rounded border border-zinc-300 px-1 py-0.5"
       />
       <button
         type="submit"

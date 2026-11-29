@@ -249,11 +249,13 @@ export async function assignFixtureSchedule(
   // <input type="datetime-local"> gives a bare local string with no
   // timezone — same issue and fix as the tournament dates form.
   const scheduledAt = scheduledAtRaw ? new Date(scheduledAtRaw).toISOString() : null;
+  const durationRaw = String(formData.get("durationMinutes") ?? "").trim();
+  const durationMinutes = durationRaw ? Number.parseInt(durationRaw, 10) : null;
 
   const supabase = await createClient();
   const { error } = await supabase
     .from("fixtures")
-    .update({ pitch_id: pitchId, scheduled_at: scheduledAt })
+    .update({ pitch_id: pitchId, scheduled_at: scheduledAt, duration_minutes: durationMinutes })
     .eq("id", fixtureId);
   if (error) {
     return { error: error.message };

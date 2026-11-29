@@ -80,7 +80,17 @@ export async function generateRoundRobinFixtures(
   return [...leg1, ...leg2];
 }
 
-export type ScheduledFixture = { id: string; pitchId: string; scheduledAt: string };
+export type ScheduledFixture = {
+  id: string;
+  pitchId: string;
+  scheduledAt: string;
+  // The match length (minutes) each scheduler below was actually given,
+  // carried through to be persisted alongside pitch/kickoff (see
+  // applySchedule in admin/actions.ts) — previously computed into the
+  // kickoff-time arithmetic and then discarded, leaving no way to show
+  // a finish time anywhere.
+  durationMinutes: number;
+};
 
 export function trailingRoundNumber(round: string | null): number {
   if (!round) return 0;
@@ -119,7 +129,12 @@ export function scheduleGroupFixtures(
       return trailingRoundNumber(a.round) - trailingRoundNumber(b.round);
     });
     sorted.forEach((f, i) => {
-      result.push({ id: f.id, pitchId, scheduledAt: new Date(startAt.getTime() + i * slotMs).toISOString() });
+      result.push({
+        id: f.id,
+        pitchId,
+        scheduledAt: new Date(startAt.getTime() + i * slotMs).toISOString(),
+        durationMinutes: matchMinutes,
+      });
     });
   }
   return result;
@@ -164,6 +179,7 @@ export function scheduleLeagueFixtures(
         id: f.id,
         pitchId,
         scheduledAt: new Date(matchdayStart.getTime() + slotIndex * slotMs).toISOString(),
+        durationMinutes: matchMinutes,
       });
     });
   });
@@ -209,6 +225,7 @@ export function scheduleKnockoutFixtures(
       id: f.id,
       pitchId,
       scheduledAt: new Date(startAt.getTime() + slotIndex * slotMs).toISOString(),
+      durationMinutes: matchMinutes,
     };
   });
 }

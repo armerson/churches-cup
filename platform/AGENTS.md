@@ -274,6 +274,41 @@ genuinely new:
   it's feeding from is "a Churches Cup group" or "a whole season's
   league table."
 
+## Match length and finish times
+
+`fixtures.duration_minutes` (`20261129200000_fixture_duration.sql`)
+persists the match length each scheduling tool actually used — before
+this, every bulk scheduler (groups/league/knockouts) asked for a match
+length purely to CALCULATE kickoff times, then threw that number away,
+so nothing could ever show a finish time, only a kickoff. Now:
+
+- All three `ScheduledFixture`-producing functions in `lib/scheduling.ts`
+  carry the match length through into the persisted row (via
+  `applySchedule` in `admin/actions.ts`), and the manual per-fixture
+  scheduler (`assignFixtureSchedule`, `ScheduleForm` in
+  `fixture-controls.tsx`) gained its own duration field too.
+- `MatchCard`'s `finishLabel()` shows "kickoff – finish" once BOTH are
+  known; it stays silent (kickoff-only) for anything scheduled before
+  this existed, or hand-scheduled without a length entered — no
+  guessing a length that was never given.
+- The admin tournament page's "last scheduled kickoff" summary now
+  appends an actual finish time the same way, and its old "add your
+  match length to get the actual finish time" caveat is gone since it's
+  no longer true.
+- Signed-out visitors can see finish times too: `duration_minutes` was
+  added to the `anon` role's existing column-level SELECT grant on
+  `fixtures` from `public_tournament_browsing.sql` (Postgres column
+  grants accumulate per role/table, so this didn't need to repeat that
+  migration's whole column list) — otherwise the public match centre
+  would have stayed kickoff-only forever despite everyone else getting
+  finish times.
+- Verified locally: the new column + the `anon` grant addition were
+  applied against the full combined migration set on a throwaway
+  database, and the resulting `information_schema.column_privileges`
+  for `anon` on `fixtures` was checked directly rather than assumed —
+  confirming Postgres really does accumulate column grants rather than
+  needing the full list restated.
+
 # Security model — read this before touching auth or payments
 
 **Row Level Security is the real authorization boundary. Anything in the

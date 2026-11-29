@@ -42,6 +42,11 @@ export type FixtureWithTeams = {
   pitchColour: string | null;
   // ISO string (timestamptz), or null if not yet scheduled.
   scheduledAt: string | null;
+  // How long this fixture runs for, in minutes — set by whichever
+  // scheduling tool last scheduled it (lib/scheduling.ts), null if never
+  // scheduled with a known length. Lets scheduledAt + durationMinutes
+  // give an actual finish time, not just a kickoff.
+  durationMinutes: number | null;
 };
 
 // Not cached — reads the session cookie, must sit behind Suspense.
@@ -60,13 +65,13 @@ export async function getFixtures(
   const includePrivateFields =
     client != null || !!(await supabase.auth.getUser()).data.user;
   const publicFields =
-    `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at,
+    `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at, duration_minutes,
        competition:competitions(name), pitch:pitches(name, colour),
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
        scores(score1, score2, pen_score1, pen_score2, status, scorers1, scorers2)` as const;
   const privateFields =
-    `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at,
+    `id, competition_id, round, group_label, bracket_match_id, pitch_id, scheduled_at, duration_minutes,
        competition:competitions(name), pitch:pitches(name, colour),
        team1:registrations!fixtures_team1_registration_id_fkey(id, team_id, team:teams(name)),
        team2:registrations!fixtures_team2_registration_id_fkey(id, team_id, team:teams(name)),
@@ -102,6 +107,7 @@ export async function getFixtures(
       pitchName: pitch?.name ?? null,
       pitchColour: pitch?.colour ?? null,
       scheduledAt: row.scheduled_at,
+      durationMinutes: row.duration_minutes,
       team1Name: team1Info?.name ?? "TBD",
       team2Name: team2Info?.name ?? "TBD",
       team1RegistrationId: team1?.id ?? null,

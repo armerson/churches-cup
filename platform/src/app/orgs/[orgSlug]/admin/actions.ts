@@ -602,12 +602,12 @@ export async function addPitch(
 // independent rather than needing a single multi-row upsert statement.
 async function applySchedule(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  schedule: { id: string; pitchId: string; scheduledAt: string }[],
+  schedule: { id: string; pitchId: string; scheduledAt: string; durationMinutes: number }[],
 ): Promise<string | null> {
   for (const s of schedule) {
     const { error } = await supabase
       .from("fixtures")
-      .update({ pitch_id: s.pitchId, scheduled_at: s.scheduledAt })
+      .update({ pitch_id: s.pitchId, scheduled_at: s.scheduledAt, duration_minutes: s.durationMinutes })
       .eq("id", s.id);
     if (error) return error.message;
   }

@@ -58,16 +58,16 @@ async function AdminContent({ params }: Props) {
   // already-scheduled fixtures, split by group stage vs. each knockout
   // competition (so scheduling Shield's later slot doesn't get read as
   // "the tournament now finishes later" when Championship/Plate already
-  // finished earlier in the day). Match length isn't stored per fixture,
-  // so this is kickoff time only — add whatever length you scheduled
-  // with to get an actual finish time.
+  // finished earlier in the day). Appends an actual finish time when
+  // that latest fixture has a known duration_minutes (set by whichever
+  // scheduling tool last touched it); falls back to kickoff-only for a
+  // fixture scheduled before match length started being persisted, or
+  // hand-scheduled without entering one.
   function latestKickoff(fs: typeof fixtures): string | null {
-    const times = fs
-      .map((f) => f.scheduledAt)
-      .filter((t): t is string => t != null);
-    if (times.length === 0) return null;
-    const latest = times.reduce((a, b) => (a > b ? a : b));
-    return new Date(latest).toLocaleString("en-GB", {
+    const scheduled = fs.filter((f) => f.scheduledAt != null);
+    if (scheduled.length === 0) return null;
+    const latest = scheduled.reduce((a, b) => (a.scheduledAt! > b.scheduledAt! ? a : b));
+    const kickoff = new Date(latest.scheduledAt!).toLocaleString("en-GB", {
       timeZone: "Europe/London",
       weekday: "short",
       day: "numeric",
@@ -75,6 +75,10 @@ async function AdminContent({ params }: Props) {
       hour: "2-digit",
       minute: "2-digit",
     });
+    if (latest.durationMinutes == null) return kickoff;
+    const finish = new Date(new Date(latest.scheduledAt!).getTime() + latest.durationMinutes * 60_000);
+    const finishTime = finish.toLocaleString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" });
+    return `${kickoff} (finishes ~${finishTime})`;
   }
   const lastGroupKickoff = latestKickoff(fixtures.filter((f) => !f.isKnockout));
   const lastKickoffByCompetition = tournament.competitions
@@ -250,8 +254,7 @@ async function AdminContent({ params }: Props) {
               {lastGroupKickoff && ` groups: ${lastGroupKickoff}`}
               {lastKickoffByCompetition
                 .map((c) => ` · ${c.name}: ${c.lastKickoff}`)
-                .join("")}{" "}
-              (add your match length to get the actual finish time)
+                .join("")}
             </p>
           )}
           <div className="admin-fixture-forms">
