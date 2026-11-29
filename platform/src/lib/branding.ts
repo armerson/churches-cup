@@ -5,7 +5,7 @@ export type TournamentBranding = {
 };
 export const DEFAULT_BRANDING: TournamentBranding = {
   primaryColor: "#274296",
-  coverImageUrl: "/brand/ambassadors-team.webp",
+  coverImageUrl: "/brand/tournament-action.webp",
   logoUrl: "",
 };
 export function safeImageUrl(value: unknown): string {
@@ -36,7 +36,9 @@ export function readBranding(settings: unknown): TournamentBranding {
         ? b.primaryColor
         : DEFAULT_BRANDING.primaryColor,
     coverImageUrl:
-      safeImageUrl(b.coverImageUrl) || DEFAULT_BRANDING.coverImageUrl,
+      b.coverImageUrl === "/brand/ambassadors-team.webp"
+        ? DEFAULT_BRANDING.coverImageUrl
+        : safeImageUrl(b.coverImageUrl) || DEFAULT_BRANDING.coverImageUrl,
     logoUrl: safeImageUrl(b.logoUrl),
   };
 }

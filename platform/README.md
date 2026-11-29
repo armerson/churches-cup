@@ -35,6 +35,16 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
+## Tournament photography
+
+The app uses supplied tournament photos, exported as 1920px-wide WebP images
+with camera metadata removed: `DSC_0226.JPG` for the home hero,
+`DSC_0295.JPG` for default tournament covers, and `DSC_0351.JPG` for the
+sign-in/account screens. Assets live in `public/brand/tournament-*.webp`.
+Tournament-specific custom covers still take precedence. The former default
+`ambassadors-team.webp` path remains a compatibility alias to the new action
+photo; saved branding that used it resolves to the new default URL.
+
 ## Production authentication
 
 For the Churches Cup deployment, set `NEXT_PUBLIC_SITE_URL` in Vercel to

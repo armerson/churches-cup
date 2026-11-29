@@ -481,7 +481,7 @@ main {
   position: absolute;
   inset: 0;
   z-index: -2;
-  background: url("/brand/ambassadors-team.webp") center 38% / cover;
+  background: url("/brand/tournament-matchday.webp") center 18% / cover;
 }
 .home-hero:after {
   content: "";
@@ -1440,7 +1440,7 @@ textarea {
   position: absolute;
   inset: 0;
   z-index: -2;
-  background: url("/brand/ambassadors-team.webp") center/cover;
+  background: url("/brand/tournament-football.webp") 42% center/cover;
 }
 .auth-story:after {
   content: "";
@@ -1965,7 +1965,7 @@ textarea {
   }
   .bottom-nav {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     position: fixed;
     bottom: 0;
     left: 0;
