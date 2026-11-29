@@ -34,7 +34,7 @@ export function TournamentCard({ tournament: t, }: {
         <div className="card-bottom">
           <span>
             {t.tournamentType === "weekly"
-            ? <>{t.entryFeeCents ? <Text values={[formatMoney(t.entryFeeCents, t.region.currency)]}>{"{0} deposit"}</Text> : <Text>{"No deposit"}</Text>}{t.matchFeeCents ? <> · <Text values={[formatMoney(t.matchFeeCents, t.region.currency)]}>{"{0} per game"}</Text></> : null}</>
+            ? <>{t.entryFeeCents ? <Text values={[formatMoney(t.entryFeeCents, t.region.currency)]}>{"{0} one-off deposit"}</Text> : <Text>{"No deposit"}</Text>}{t.matchFeeCents ? <> · <Text values={[formatMoney(t.matchFeeCents, t.region.currency)]}>{"{0} per game"}</Text></> : null}</>
             : t.entryFeeCents
             ? <Text values={[formatMoney(t.entryFeeCents, t.region.currency)]}>{"{0} per team"}</Text> : <Text>{"Free entry"}</Text>}
           </span>

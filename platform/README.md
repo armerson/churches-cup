@@ -231,3 +231,49 @@ all four language pages, and notification-preference saving after a reload
 Real cross-border charges, new bank onboarding and live fixture writes were
 not performed. Office defaults do not replace Stripe’s country-specific
 verification or guarantee payout eligibility.
+
+
+## Weekly league setup follow-up
+
+Weekly creation now explicitly supports one league, multiple groups or named
+divisions (1–26, with at least two teams per group). The structure is stored
+in the existing `settings.leagueSetup` JSON; no new database permissions or
+schema changes are required. Confirmed teams are assigned to their group or
+division before round-robin fixtures are generated. Recorded/previously
+generated fixtures are never silently replaced.
+
+The organiser timing form hides the weekly end date and daily/stage starts
+owned by playing sessions. Timing edits do not write the computed `ends_at`;
+publishing a session schedule remains responsible for the season end. Weekly
+and multi-day dashboards use the playing-session scheduler rather than showing
+conflicting legacy scheduling forms. Country display names are shared static
+translations so browser/Node internationalisation differences cannot remount
+and reset these forms during hydration.
+
+Verified with 80 tests, typecheck, lint and production build, plus a local
+browser preview using synthetic teams: 390px layout without overflow, three
+groups, custom division names, team assignments, a single league, draft
+restoration and no editable end-date fields. No live fixtures were changed.
+
+
+## Registration-first structure planning
+
+All new event types default to **Decide after registration**. An organiser can
+choose a provisional league, groups or named divisions at creation, but team
+counts are not required to open registration. Public pages explain that the
+format is provisional until fixtures exist; legacy events are unchanged.
+
+The fixture planner uses confirmed registrations to suggest balanced group sizes
+and shows round-robin match totals and games per team, including uneven groups
+and home-and-away legs. Suggestions do not promise calendar capacity: pitches,
+playing sessions, rest and knockout rounds are handled by the existing scheduler.
+Groups can be balanced by count or assigned manually; ability-based divisions
+require manual assignment. Generation re-reads confirmed registrations, validates
+every group, preserves existing fixtures, and confirms the saved structure only
+after the fixture insert succeeds. Settings remain in the existing JSON column.
+
+Verified with 84 automated tests, typecheck, lint and a production build. A local
+browser preview with synthetic teams checked the deferred default, 12-team
+suggestions, 18/36-match previews, manual division safeguards and a 390px layout
+without overflow or console errors. No live teams, fixtures or results were
+created or changed for these checks.

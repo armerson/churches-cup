@@ -42,6 +42,7 @@ test("new tournaments persist country, currency and local registration times; in
   const actions = load("app/orgs/[orgSlug]/admin/actions.ts", {
     "@/lib/regions": regions, "@/lib/tournament-schedule": timing,
     "@/lib/playing-sessions": load("lib/playing-sessions.ts"),
+    "@/lib/league-setup": load("lib/league-setup.ts"),
     "@/lib/tournaments": { getOrgIdBySlug: async () => "org1" },
     // createTournament reads back the new row's id (.select("id").single())
     // so it can insert a multi-day/weekly tournament's playing sessions.
@@ -55,10 +56,12 @@ test("new tournaments persist country, currency and local registration times; in
   }
   await assert.rejects(actions.createTournament("ambassadors-cz", {}, form()), /redirect/);
   assert.equal(writes, 1); assert.equal(payload.settings.region.country, "CZ"); assert.equal(payload.settings.region.currency, "CZK");
-  assert.equal(payload.settings.schedule.timeZone, "Europe/Prague"); assert.equal(payload.entry_fee_cents, 12550);
+  assert.equal(payload.settings.leagueSetup.kind, "undecided"); assert.equal(payload.settings.schedule.timeZone, "Europe/Prague"); assert.equal(payload.entry_fee_cents, 12550);
   assert.equal(payload.registration_closes_at, "2027-06-12T08:00:00.000Z");
+  await assert.rejects(actions.createTournament("ambassadors-cz", {}, form({leagueKind:"groups",leagueCount:"2",leagueNames:"A\nB"})), /redirect/);
+  assert.equal(payload.settings.leagueSetup.kind, "groups"); assert.equal(payload.settings.leagueSetup.status, "provisional");
   for (const change of [{ currency: "FAKE" }, { country: "invalid" }, { timeZone: "invalid" }, { entryFee: "1.999" }, { registrationClosesAt: "2027-03-28T02:30" }]) assert((await actions.createTournament("ambassadors-cz", {}, form(change))).error);
-  assert.equal(writes, 1);
+  assert.equal(writes, 2);
 });
 
 test("an unverified connected recipient cannot reserve a place or open Checkout", async () => {

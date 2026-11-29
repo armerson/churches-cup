@@ -69,7 +69,7 @@ export function SessionsFieldset({
     writeSaved(key, JSON.stringify(next));
   }
 
-  const maxRows = isWeekly ? MAX_WEEKLY_NIGHTS : 14;
+  const maxRows = isWeekly ? MAX_WEEKLY_NIGHTS : 3;
   const minRows = isWeekly ? 1 : 2;
 
   return (

@@ -223,7 +223,7 @@ async function FixturesContent({ params }: Props) {
                     const matches = groupFixtures.filter((f) => f.groupLabel === group);
                     const standings = displayStandings(matches, group);
                     return (<section className="group-card" key={group}>
-                        <h3><Text>{"Group "}</Text>{group}</h3>
+                        <h3>{tournament.tournamentType === "weekly" && tournament.leagueSetup?.kind === "divisions" ? group : <><Text>{"Group "}</Text>{group}</>}</h3>
                         <div className="table-scroll">
                           <table className="standings">
                             <caption className="sr-only"><Text>{"Group"}</Text>{group}<Text>{"standings"}</Text></caption>

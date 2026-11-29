@@ -145,3 +145,20 @@ test("manual stages are left alone and invalid settings are rejected", () => {
   assert.throws(() => engine.scheduleAcrossSessions(league(), [], { ...base, matchMinutes: 0 }), /Match length/);
   assert.throws(() => engine.scheduleAcrossSessions(league(), [], { ...base, maxMatchesPerTeamPerWindow: 0 }), /at least 1/);
 });
+
+test("remaining knockout rounds wait for fixed earlier rounds with actual match lengths and recovery", () => {
+  const qf={id:"qf",competitionId:"cup",round:"Quarter-final",isKnockout:true,bracketMatchId:0,team1RegistrationId:"a",team2RegistrationId:"b",pitchId:"p1",scheduledAt:"2027-06-12T12:00:00Z",durationMinutes:50};
+  const sf={id:"sf",competitionId:"cup",round:"Semi-final",isKnockout:true,bracketMatchId:4,team1RegistrationId:null,team2RegistrationId:null};
+  const window={sessionId:"day",date:"2027-06-12",start:Date.parse("2027-06-12T09:00:00Z"),end:Date.parse("2027-06-12T16:00:00Z"),pitchIds:["p2"]};
+  const result=engine.scheduleAcrossSessions([sf],[window],{...base,matchMinutes:20,gapMinutes:5,restMinutes:20,existingFixtures:[qf]});
+  assert.equal(result.unscheduled.length,0);
+  assert(Date.parse(result.scheduled[0].scheduledAt)>=Date.parse(qf.scheduledAt)+70*60000);
+  assert.equal(qf.scheduledAt,"2027-06-12T12:00:00Z");
+});
+test("backfilling a knockout round cannot place it after an existing later round", () => {
+  const qf={id:"qf",competitionId:"cup",round:"Quarter-final",isKnockout:true,bracketMatchId:0,team1RegistrationId:null,team2RegistrationId:null};
+  const sf={...qf,id:"sf",round:"Semi-final",bracketMatchId:4,pitchId:"p1",scheduledAt:"2027-06-12T10:00:00Z",durationMinutes:20};
+  const window={sessionId:"day",date:"2027-06-12",start:Date.parse("2027-06-12T12:00:00Z"),end:Date.parse("2027-06-12T16:00:00Z"),pitchIds:["p2"]};
+  const result=engine.scheduleAcrossSessions([qf],[window],{...base,matchMinutes:20,gapMinutes:5,restMinutes:20,existingFixtures:[sf]});
+  assert.equal(result.scheduled.length,0);assert.equal(result.unscheduled.length,1);
+});

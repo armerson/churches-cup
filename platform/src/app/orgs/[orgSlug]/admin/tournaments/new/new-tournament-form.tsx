@@ -7,6 +7,7 @@ import { COUNTRY_CODES, CURRENCIES, TIME_ZONES } from "@/lib/regions";
 import { DEFAULT_OFFICE, type OfficeSettings } from "@/lib/office-defaults";
 import type { TournamentTemplate } from "@/lib/tournaments";
 import type { TournamentType } from "@/lib/playing-sessions";
+import { LeagueSetupFields, resetLeagueDraft } from "@/components/league-setup-fields";
 import { SessionsFieldset } from "./sessions-fieldset";
 const initialState: CreateTournamentFormState = { error: null };
 // Everything except isPublic (a checkbox, handled separately below).
@@ -172,12 +173,9 @@ export function NewTournamentForm({ orgSlug, templates, defaults = DEFAULT_OFFIC
         {/* Multi-day tournaments take their start/end from the playing
             days listed below, so there's nothing to enter here. */}
         {tournamentType !== "multi_day" && (<div className="flex gap-3">
-          <label className="flex flex-1 flex-col gap-1 text-sm">{tournamentType === "weekly" ? <Text>{"Season starts"}</Text> : <Text>{"Starts"}</Text>}<input name="startsAt" type="date" required={tournamentType === "weekly"} className="rounded border border-zinc-300 px-3 py-2"/>
+          <label className="flex flex-1 flex-col gap-1 text-sm">{tournamentType === "weekly" ? <Text>{"Season starts"}</Text> : <Text>{"Tournament date"}</Text>}<input name="startsAt" type="date" required={tournamentType === "weekly"} className="rounded border border-zinc-300 px-3 py-2"/>
           </label>
-          {/* A weekly season has no end date up front — it's set from the
-              last scheduled game when a schedule is published. */}
-          {tournamentType !== "weekly" && (<label className="flex flex-1 flex-col gap-1 text-sm"><Text>{"Ends"}</Text><input name="endsAt" type="date" className="rounded border border-zinc-300 px-3 py-2"/>
-          </label>)}
+
         </div>)}
         {tournamentType === "weekly" && (<p className="text-xs muted"><Text>{"The season's end date is set automatically from the last game once you publish the fixtures."}</Text></p>)}
         <label className="flex flex-col gap-1 text-sm"><Text>{"Venue name"}</Text><input name="venueName" type="text" className="rounded border border-zinc-300 px-3 py-2"/>
@@ -186,6 +184,7 @@ export function NewTournamentForm({ orgSlug, templates, defaults = DEFAULT_OFFIC
         </label>
       </fieldset>
 
+      <LeagueSetupFields orgSlug={orgSlug}/>
       {tournamentType !== "single_day" && (<SessionsFieldset orgSlug={orgSlug} tournamentType={tournamentType}/>)}
 
       <fieldset className="stack">
@@ -200,7 +199,7 @@ export function NewTournamentForm({ orgSlug, templates, defaults = DEFAULT_OFFIC
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400"><Text>{"Entry & registration"}</Text></legend>
-        <label className="flex flex-col gap-1 text-sm">{tournamentType === "weekly" ? <Text>{"Entry deposit to hold a place (non-refundable; paid online when registering; blank or 0 for none)"}</Text> : <Text>{"Entry fee (in the selected currency; leave blank or 0 for free)"}</Text>}<input name="entryFee" type="number" min={0} step="0.01" className="rounded border border-zinc-300 px-3 py-2"/>
+        <label className="flex flex-col gap-1 text-sm">{tournamentType === "weekly" ? <Text>{"One-off deposit per team to secure a place (non-refundable; paid online at registration; blank or 0 for none)"}</Text> : <Text>{"Entry fee (in the selected currency; leave blank or 0 for free)"}</Text>}<input name="entryFee" type="number" min={0} step="0.01" className="rounded border border-zinc-300 px-3 py-2"/>
         </label>
         {tournamentType === "weekly" && (<label className="flex flex-col gap-1 text-sm"><Text>{"Match fee per team, per game (paid on the night; leave blank if none)"}</Text><input name="matchFee" type="number" min={0} step="0.01" className="rounded border border-zinc-300 px-3 py-2"/>
           </label>)}
@@ -222,6 +221,7 @@ export function NewTournamentForm({ orgSlug, templates, defaults = DEFAULT_OFFIC
         </button>
         <button type="button" onClick={() => {
             clearDraft(orgSlug);
+            resetLeagueDraft(orgSlug);
             formRef.current?.reset();
         }} className="text-xs text-zinc-400 underline"><Text>{"Clear form"}</Text></button>
       </div>

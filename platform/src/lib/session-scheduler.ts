@@ -117,8 +117,12 @@ export function scheduleAcrossSessions(
   // Round keys: a group's round-robin rounds by number; a knockout's
   // rounds by first appearance in bracket order (labels like
   // "Quarter-final" aren't numeric).
+  const selectedIds = new Set(fixtures.map((f) => f.id));
+  const preserved = options.existingFixtures.filter((f) => !selectedIds.has(f.id));
+  const preservedById = new Map(preserved.map((f) => [f.id,f]));
+  const context: FixtureToPlace[] = [...fixtures, ...preserved.map((f) => ({...f,isKnockout:f.bracketMatchId != null}))];
   const knockoutRoundOrder = new Map<string, string[]>();
-  for (const f of [...fixtures].filter((f) => f.isKnockout).sort((a, b) => (a.bracketMatchId ?? 0) - (b.bracketMatchId ?? 0))) {
+  for (const f of context.filter((f) => f.isKnockout).sort((a, b) => (a.bracketMatchId ?? 0) - (b.bracketMatchId ?? 0))) {
     const key = f.competitionId ?? "";
     if (!knockoutRoundOrder.has(key)) knockoutRoundOrder.set(key, []);
     const labels = knockoutRoundOrder.get(key)!;
@@ -158,19 +162,22 @@ export function scheduleAcrossSessions(
     // Earlier rounds of the same group/bracket come first. A knockout
     // round also needs every earlier round finished (plus recovery),
     // since its teams depend on those results.
-    const earlier = ordered.filter((o) => stageKey(o) === key && roundIndex(o) < r);
-    if (earlier.some((o) => failed.has(o.id))) {
+    const earlier = context.filter((o) => stageKey(o) === key && roundIndex(o) < r);
+    if (earlier.some((o) => failed.has(o.id) || (!selectedIds.has(o.id) && !preservedById.get(o.id)?.scheduledAt))) {
       failed.add(f.id);
       unscheduled.push({ id: f.id, reason: "An earlier round couldn't be scheduled." });
       continue;
     }
     let earliest = options.notBefore ?? -Infinity;
     for (const o of earlier) {
-      const p = placedById.get(o.id)!;
+      const p = placedById.get(o.id) ?? preservedById.get(o.id)!;
       const begin = Date.parse(p.scheduledAt!);
-      earliest = Math.max(earliest, f.isKnockout ? begin + matchMs + restMs : begin);
+      earliest = Math.max(earliest, f.isKnockout ? begin + p.durationMinutes! * 60_000 + restMs : begin);
     }
 
+    // A fixed later knockout round also bounds a round being filled in
+    // before it. Never move a recorded game or create an inverted draw.
+    const nextFixedKickoff = f.isKnockout ? Math.min(Infinity, ...preserved.filter((o) => o.scheduledAt && o.competitionId === f.competitionId && o.bracketMatchId != null && roundIndex({...o,isKnockout:true}) > r).map((o) => Date.parse(o.scheduledAt!))) : Infinity;
     const participants = teamsOf(f);
     let best: { at: number; pitch: string } | null = null;
     for (const w of usable) {
@@ -180,7 +187,7 @@ export function scheduleAcrossSessions(
         placed.filter((p) => teamsOf(p).includes(team) && Date.parse(p.scheduledAt!) >= w.start && Date.parse(p.scheduledAt!) < w.end).length >= max))
         continue;
       for (let at = w.start; at + matchMs <= w.end && !best; at += slotMs) {
-        if (at < earliest) continue;
+        if (at < earliest || at + matchMs + restMs > nextFixedKickoff) continue;
         for (const pitch of w.pitchIds) {
           const clash = placed.some((o) => {
             const begin = Date.parse(o.scheduledAt!), end = begin + o.durationMinutes! * 60_000;

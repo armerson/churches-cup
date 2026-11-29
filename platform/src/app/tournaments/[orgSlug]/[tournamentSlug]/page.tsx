@@ -4,7 +4,7 @@ import { formatMoney } from "@/lib/regions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getTournamentBySlug, getRegistrationCount, getMyRegisteredTeamIds, } from "@/lib/tournaments";
+import { getTournamentBySlug, getRegistrationCount, getMyRegisteredTeamIds, hasTournamentFixtures, } from "@/lib/tournaments";
 import { getCurrentUser } from "@/lib/auth";
 import { getMyTeams } from "@/lib/teams";
 import { getMyRegistrationsForTournament } from "@/lib/rosters";
@@ -29,6 +29,8 @@ async function TournamentContent({ params }: Props) {
     const t = await getTournamentBySlug(orgSlug, tournamentSlug);
     if (!t)
         notFound();
+    const provisional = t.leagueSetup?.kind === "undecided" || t.leagueSetup?.status === "provisional";
+    const showStructureNotice = provisional && !(await hasTournamentFixtures(t.id));
     const base = `/tournaments/${orgSlug}/${tournamentSlug}`;
     return (<>
       <TournamentHero name={t.name} orgName={t.orgName} status={t.status} branding={t.branding}>
@@ -48,6 +50,7 @@ async function TournamentContent({ params }: Props) {
         </div>
       </TournamentHero>
       <TournamentSchedule startsAt={t.startsAt} endsAt={t.endsAt} schedule={t.schedule}/>
+      {showStructureNotice && <p className="notice"><Text>{"Competition structure to be confirmed. The organiser will finalise the format after registration."}</Text></p>}
       <TournamentTabs base={base} active="overview"/>
       <div className="two-column">
         <div className="stack">
@@ -127,12 +130,12 @@ async function TournamentContent({ params }: Props) {
             </strong>
             <span className="muted text-sm">
               {t.tournamentType === "weekly" && t.entryFeeCents
-            ? <Text>{"deposit to hold your place"}</Text>
+            ? <Text>{"one-off deposit to secure your place"}</Text>
             : t.entryFeeCents ? <Text>{"per team"}</Text> : <Text>{"team entry"}</Text>}
             </span>
           </div>
           {t.tournamentType === "weekly" && (<div className="flex flex-col gap-1 text-sm mb-3">
-              {t.entryFeeCents > 0 && (<p className="text-xs muted"><Text>{"The deposit is non-refundable and is paid online when you register."}</Text></p>)}
+              {t.entryFeeCents > 0 && (<p className="text-xs muted"><Text>{"Each team pays this non-refundable deposit once when registering to secure its tournament place."}</Text></p>)}
               {t.matchFeeCents != null && t.matchFeeCents > 0 && (<p><strong>{formatMoney(t.matchFeeCents, t.region.currency)}</strong> <Text>{"per team, per game — paid on the night"}</Text></p>)}
             </div>)}
           {t.registrationClosesAt && (<p className="text-xs muted"><Text>{"Registration closes "}</Text>{formatDate(t.registrationClosesAt, "Date to be announced", t.schedule.timeZone)}

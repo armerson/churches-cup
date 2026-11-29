@@ -112,3 +112,11 @@ test("fixture plans cannot overrun the chosen finish or tournament date window",
   assert.match(schedule.scheduleWindowError([{ scheduledAt: "2027-06-12T05:00:00Z", durationMinutes: 20 }], plan, "2027-06-12", null), /before/);
   assert.match(schedule.scheduleWindowError([{ scheduledAt: "2027-06-13T12:00:00Z", durationMinutes: 20 }], plan, "2027-06-12", null), /dates/);
 });
+
+test("weekly timing edits need no end date, allow later stages and preserve the calculated season end", async () => {
+  let payload;
+  const q={select:()=>q,eq:()=>q,single:async()=>({data:{id:"t1",settings:{branding:{primaryColor:"#123456"}},tournament_type:"weekly",ends_at:"2027-09-01"},error:null}),update:v=>{payload=v;return q;}};
+  const actions=load("app/orgs/[orgSlug]/admin/actions.ts",{"@/lib/tournament-schedule":schedule,"@/lib/orgs":{isOrgAdmin:async()=>true},"@/lib/tournaments":{getTournamentBySlug:async()=>({id:"t1"})},"@/lib/supabase/server":{createClient:async()=>({from:()=>q})},"next/cache":{revalidatePath(){}}});
+  assert.equal((await actions.saveTournamentSchedule("t1","org","cup",{},form({endsAt:"not-a-date",knockoutStartAt:"2027-08-20T14:00"}))).saved,true);
+  assert.equal("ends_at" in payload,false);assert.equal(payload.settings.schedule.knockoutStartAt,"2027-08-20T14:00");
+});
