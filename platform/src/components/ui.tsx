@@ -120,13 +120,14 @@ export function SectionHeading({
 export function formatDate(
   value: string | null | undefined,
   fallback = "Date to be announced",
+  timeZone = "Europe/London",
 ) {
   return value
     ? new Date(value).toLocaleDateString("en-GB", {
         day: "numeric",
         month: "short",
         year: "numeric",
-        timeZone: "Europe/London",
+        timeZone: /^\d{4}-\d{2}-\d{2}$/.test(value) ? "UTC" : timeZone,
       })
     : fallback;
 }

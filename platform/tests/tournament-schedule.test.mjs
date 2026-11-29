@@ -48,7 +48,7 @@ test("saved schedule parsing rejects corrupt values and preserves valid zero gap
   assert.equal(s.startTime, ""); assert.equal(s.groupStartAt, ""); assert.equal(s.groupMatchMinutes, 20); assert.equal(s.groupGapMinutes, 0);
 });
 test("group and knockout scheduling apply their independent starts, lengths and gaps", () => {
-  const engine = load("lib/scheduling.ts");
+  const engine = load("lib/scheduling.ts", { "./tournament-schedule": schedule });
   const input = schedule.parseScheduleForm(form({ groupMatchMinutes: 15, groupGapMinutes: 3, knockoutMatchMinutes: 25, knockoutGapMinutes: 10 })).data.schedule;
   const groups = engine.scheduleGroupFixtures([
     { id: "g1", groupLabel: "A", round: "Round 1" }, { id: "g2", groupLabel: "A", round: "Round 2" },
@@ -86,4 +86,29 @@ test("saving timings authorizes the exact tournament, preserves branding and res
   assert.equal(payload.settings.schedule.knockoutStartAt, "2027-06-12T14:00");
   assert(invalidated.includes("/tournaments/ambassadors/cup")); assert(invalidated.includes("/matchday"));
   error = { code: "42501" }; assert.equal((await save()).saved, false);
+});
+
+test("international wall times round-trip with summer, winter and fractional offsets", () => {
+  for (const [zone, value, utc] of [
+    ["Europe/Madrid", "2027-06-12T10:00", "2027-06-12T08:00:00.000Z"],
+    ["Europe/Tirane", "2027-01-12T10:00", "2027-01-12T09:00:00.000Z"],
+    ["Europe/Prague", "2027-06-12T10:00", "2027-06-12T08:00:00.000Z"],
+    ["Asia/Kolkata", "2027-06-12T10:00", "2027-06-12T04:30:00.000Z"],
+    ["Asia/Kathmandu", "2027-06-12T10:00", "2027-06-12T04:15:00.000Z"],
+    ["America/New_York", "2027-06-12T10:00", "2027-06-12T14:00:00.000Z"],
+  ]) {
+    assert.equal(schedule.parseUKDateTime(value, zone)?.toISOString(), utc);
+    assert.equal(schedule.formatUKDateTime(utc, zone), value);
+  }
+  assert.equal(schedule.parseUKDateTime("2027-03-28T02:30", "Europe/Prague"), null);
+  assert.equal(schedule.parseUKDateTime("2027-10-31T02:30", "Europe/Prague"), null);
+  assert(schedule.parseScheduleForm(form({ timeZone: "invalid-zone" })).error);
+  assert.equal(schedule.parseScheduleForm(form({ timeZone: "Europe/Prague" })).data.schedule.timeZone, "Europe/Prague");
+});
+test("fixture plans cannot overrun the chosen finish or tournament date window", () => {
+  const plan = schedule.parseScheduleForm(form({ timeZone: "Europe/Prague" })).data.schedule;
+  assert.equal(schedule.scheduleWindowError([{ scheduledAt: "2027-06-12T14:40:00Z", durationMinutes: 20 }], plan, "2027-06-12", null), null);
+  assert.match(schedule.scheduleWindowError([{ scheduledAt: "2027-06-12T14:50:00Z", durationMinutes: 20 }], plan, "2027-06-12", null), /after the planned finish/);
+  assert.match(schedule.scheduleWindowError([{ scheduledAt: "2027-06-12T05:00:00Z", durationMinutes: 20 }], plan, "2027-06-12", null), /before/);
+  assert.match(schedule.scheduleWindowError([{ scheduledAt: "2027-06-13T12:00:00Z", durationMinutes: 20 }], plan, "2027-06-12", null), /dates/);
 });

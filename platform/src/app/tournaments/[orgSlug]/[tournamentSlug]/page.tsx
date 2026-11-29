@@ -1,4 +1,5 @@
 import { TournamentSchedule } from "@/components/tournament-schedule";
+import { formatMoney } from "@/lib/regions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -140,7 +141,7 @@ async function TournamentContent({ params }: Props) {
           <div className="flex items-baseline gap-2 my-4">
             <strong className="text-3xl font-bold tracking-tight">
               {t.entryFeeCents
-                ? `£${(t.entryFeeCents / 100).toFixed(2)}`
+                ? formatMoney(t.entryFeeCents, t.region.currency)
                 : "Free"}
             </strong>
             <span className="muted text-sm">
@@ -149,7 +150,7 @@ async function TournamentContent({ params }: Props) {
           </div>
           {t.registrationClosesAt && (
             <p className="text-xs muted">
-              Registration closes {formatDate(t.registrationClosesAt)}
+              Registration closes {formatDate(t.registrationClosesAt, "Date to be announced", t.schedule.timeZone)}
             </p>
           )}
           <Suspense fallback={<Skeleton cards={1} />}>

@@ -156,3 +156,29 @@ A tournament must be published from its organiser workspace before it appears in
 Run `npm test` for the group-completion and fixture-read regression checks. Knockout calculations read only the data they use, so their backend role does not need access to display-only pitch labels. Group completion counts all generated entrants and round-robin pairs, including unplayed matches, before allowing qualification.
 
 A disposable local Postgres rehearsal exercised 32 real free registrations and squads, 48 group score submissions/confirmations through the server actions, automatic Cup/Plate generation after the last group result, Shield generation after the Cup first round, and all 85 fixtures through three penalty-decided finals. Public/private role checks were verified separately; no live tournament results were changed by the rehearsal.
+
+
+## Fixture spacing and international events
+
+In **Date & timings**, choose the event time zone and set a minimum team rest
+for groups and knockouts. The default is 20 minutes from the final whistle to
+the next kickoff. Pitch turnaround is a separate setting. Save the plan, then
+apply it with the fixture scheduling tools. Teams get recovery breaks even
+when pitches are available; other games fill those slots where possible.
+Completed matches and unselected competitions keep their times. Knockout
+rounds wait for feeder games and recovery, including undecided teams.
+
+Manual pitch/time changes reject conflicts. If the safe schedule overruns the
+chosen event finish, add pitches or revise the plan. Existing bookings without
+a match length need that length entered before availability can be checked.
+Bulk scheduling still persists individual rows: a database failure partway
+through reports that some times may have saved and asks for a refresh/reapply.
+
+New tournaments also offer host country, entry currency and time zone. Public
+discovery can filter by country. Currency is fixed on creation, displayed on
+entry fees, and used consistently by Checkout/payment records. Existing events
+keep GBP and UK time. Country is the event location, not a change to the
+organising organisation's legal entity or connected Stripe account. Payment
+availability remains dependent on that account and Stripe's supported markets.
+No new database migration is required. Interface translations and national-office
+onboarding are separate forthcoming work.

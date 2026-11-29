@@ -48,7 +48,7 @@ export function ScheduleGroupsForm({
       className="flex flex-col gap-3 rounded border border-zinc-200 p-3"
     >
       <p className="text-sm font-medium">Schedule group games</p>
-      <p className="text-xs muted">All dates and times are UK time. Change the values below for this scheduling pass.</p>
+      <p className="text-xs muted">Times are in {schedule.timeZone}. Team rest is measured from the final whistle to the next kickoff. Matches may finish later to allow rest; confirmed results keep their times.</p>
       <div className="flex flex-wrap items-end gap-2 text-sm">
         <label className="flex flex-col gap-1">
           Match length (min)
@@ -62,7 +62,7 @@ export function ScheduleGroupsForm({
           />
         </label>
         <label className="flex flex-col gap-1">
-          Gap between matches (min)
+          Pitch turnaround (min)
           <input
             name="gapMinutes"
             type="number"
@@ -71,6 +71,10 @@ export function ScheduleGroupsForm({
             required
             className="w-24 rounded border border-zinc-300 px-2 py-1"
           />
+        </label>
+        <label className="flex flex-col gap-1">
+          Minimum team rest (min)
+          <input name="restMinutes" type="number" min={0} max={1440} defaultValue={schedule.groupRestMinutes} required className="w-24 rounded border border-zinc-300 px-2 py-1" />
         </label>
         <label className="flex flex-col gap-1">
           Group games start
@@ -86,8 +90,7 @@ export function ScheduleGroupsForm({
 
       <div className="flex flex-col gap-2">
         <p className="text-xs text-zinc-500">
-          Which pitch does each group play on? Matches on a shared pitch queue
-          up one after another.
+          Which pitch does each group play on? Matches on a shared pitch interleave to give teams a break. Idle slots are added when needed.
         </p>
         {groupLabels.map((label) => (
           <label key={label} className="flex items-center gap-2 text-sm">

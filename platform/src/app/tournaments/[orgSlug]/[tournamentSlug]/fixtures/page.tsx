@@ -38,6 +38,7 @@ type FixtureListProps = {
   isAdmin: boolean;
   pitches: Pitch[];
   rosters: Record<string, RosterPlayer[]>;
+  timeZone: string;
   orgSlug: string;
   tournamentSlug: string;
 };
@@ -56,6 +57,7 @@ function FixtureList({
   isAdmin,
   pitches,
   rosters,
+  timeZone,
   orgSlug,
   tournamentSlug,
 }: FixtureListProps) {
@@ -70,6 +72,7 @@ function FixtureList({
           <li key={f.id}>
             <MatchCard
               fixture={f}
+              timeZone={timeZone}
               mine={canAct}
               controls={
                 canAct || isAdmin ? (
@@ -85,6 +88,7 @@ function FixtureList({
                     </summary>
                     <FixtureControls
                       fixture={f}
+                      timeZone={timeZone}
                       canAct={canAct}
                       isAdmin={isAdmin}
                       pitches={pitches}
@@ -164,6 +168,7 @@ async function FixturesContent({ params }: Props) {
   const rosters = await getRostersByRegistrationIds(registrationIds);
   const myTeamIds = new Set(myTeams.map((t) => t.id));
   const listProps = {
+    timeZone: tournament.schedule.timeZone,
     myTeamIds,
     isAdmin,
     pitches,
@@ -244,7 +249,7 @@ async function FixturesContent({ params }: Props) {
                     month: "short",
                     hour: "2-digit",
                     minute: "2-digit",
-                    timeZone: "Europe/London",
+                    timeZone: tournament.schedule.timeZone,
                   })}
                 </time>
               </li>

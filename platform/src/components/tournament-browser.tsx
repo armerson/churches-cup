@@ -1,4 +1,5 @@
 "use client";
+import { countryName } from "@/lib/regions";
 import { useState } from "react";
 import type { DiscoverableTournament } from "@/lib/tournaments";
 import { TournamentCard } from "./tournament-card";
@@ -9,10 +10,13 @@ export function TournamentBrowser({
 }: {
   tournaments: DiscoverableTournament[];
 }) {
+  const [country, setCountry] = useState("");
+  const countries = [...new Set(tournaments.map((t) => t.region.country))].sort((a, b) => countryName(a).localeCompare(countryName(b)));
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All tournaments");
   const filtered = tournaments.filter(
     (t) =>
+      (!country || t.region.country === country) &&
       `${t.name} ${t.orgName} ${t.venueName}`
         .toLowerCase()
         .includes(search.toLowerCase()) &&
@@ -35,6 +39,7 @@ export function TournamentBrowser({
             className="w-full"
           />
         </label>
+        {countries.length > 0 && <label className="country-filter"><span className="sr-only">Host country</span><select value={country} onChange={(event) => setCountry(event.target.value)}><option value="">All countries</option>{countries.map((code) => <option key={code} value={code}>{countryName(code)}</option>)}</select></label>}
         <div className="filter-chips" aria-label="Filter tournaments">
           {[
             "All tournaments",
@@ -71,6 +76,7 @@ export function TournamentBrowser({
             className="button secondary"
             onClick={() => {
               setSearch("");
+              setCountry("");
               setFilter("All tournaments");
             }}
           >

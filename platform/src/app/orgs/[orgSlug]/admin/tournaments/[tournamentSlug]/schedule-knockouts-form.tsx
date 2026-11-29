@@ -46,7 +46,7 @@ export function ScheduleKnockoutsForm({
       className="flex flex-col gap-3 rounded border border-zinc-200 p-3"
     >
       <p className="text-sm font-medium">Schedule knockout games</p>
-      <p className="text-xs muted">All dates and times are UK time. Change the values below for this scheduling pass.</p>
+      <p className="text-xs muted">Times are in {schedule.timeZone}. Team rest is measured from the final whistle to the next kickoff. Matches may finish later to allow rest; confirmed results keep their times.</p>
       <div className="flex flex-wrap items-end gap-2 text-sm">
         <label className="flex flex-col gap-1">
           Match length (min)
@@ -60,7 +60,7 @@ export function ScheduleKnockoutsForm({
           />
         </label>
         <label className="flex flex-col gap-1">
-          Gap between matches (min)
+          Pitch turnaround (min)
           <input
             name="gapMinutes"
             type="number"
@@ -69,6 +69,10 @@ export function ScheduleKnockoutsForm({
             required
             className="w-24 rounded border border-zinc-300 px-2 py-1"
           />
+        </label>
+        <label className="flex flex-col gap-1">
+          Minimum team rest (min)
+          <input name="restMinutes" type="number" min={0} max={1440} defaultValue={schedule.knockoutRestMinutes} required className="w-24 rounded border border-zinc-300 px-2 py-1" />
         </label>
         <label className="flex flex-col gap-1">
           Knockout games start

@@ -1,9 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { parseUKDateTime } from "@/lib/tournament-schedule";
+import { parseUKDateTime, scheduleWindowError } from "@/lib/tournament-schedule";
 import { createClient } from "@/lib/supabase/server";
 import { advanceBracket, maybeAutoGenerateGroupFedCompetitions } from "@/lib/bracket";
+import { getTournamentBySlug, listPitches } from "@/lib/tournaments";
+import { getFixtures } from "@/lib/fixtures";
+import { scheduleConflict } from "@/lib/scheduling";
 import { isOrgAdmin } from "@/lib/orgs";
 
 export type ScoreActionState = { error: string | null };
@@ -245,22 +248,44 @@ export async function assignFixtureSchedule(
     return { error: "Not authorised." };
   }
 
+  const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
+  if (!tournament) return { error: "Tournament not found." };
+  const [fixtures, pitches] = await Promise.all([getFixtures(tournament.id), listPitches(tournament.id)]);
+  const fixture = fixtures.find((f) => f.id === fixtureId);
+  if (!fixture) return { error: "Fixture not found in this tournament." };
+  if (fixture.score?.status === "confirmed") return { error: "Completed matches keep their scheduled times." };
   const pitchId = String(formData.get("pitchId") ?? "").trim() || null;
+  if (pitchId && !pitches.some((p) => p.id === pitchId)) return { error: "Choose a pitch from this tournament." };
   const scheduledAtRaw = String(formData.get("scheduledAt") ?? "").trim();
-  const localStart = scheduledAtRaw ? parseUKDateTime(scheduledAtRaw) : null;
-  if (scheduledAtRaw && !localStart) return { error: "Choose a valid UK kickoff time, outside the clock-change hour." };
+  const localStart = scheduledAtRaw ? parseUKDateTime(scheduledAtRaw, tournament.schedule.timeZone) : null;
+  if (scheduledAtRaw && !localStart) return { error: "Choose a valid kickoff time in the tournament time zone, outside the clock-change hour." };
   const scheduledAt = localStart?.toISOString() ?? null;
   const durationRaw = String(formData.get("durationMinutes") ?? "").trim();
-  const durationMinutes = durationRaw ? Number.parseInt(durationRaw, 10) : null;
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("fixtures")
-    .update({ pitch_id: pitchId, scheduled_at: scheduledAt, duration_minutes: durationMinutes })
-    .eq("id", fixtureId);
-  if (error) {
-    return { error: error.message };
+  const durationMinutes = durationRaw ? Number(durationRaw) : null;
+  if (durationMinutes != null && (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440))
+    return { error: "Match length must be whole minutes from 1 to 1440." };
+  const plan = tournament.schedule;
+  const conflict = scheduleConflict({ ...fixture, pitchId, scheduledAt, durationMinutes }, fixtures,
+    fixture.isKnockout ? plan.knockoutGapMinutes : plan.groupGapMinutes,
+    fixture.isKnockout ? plan.knockoutRestMinutes : plan.groupRestMinutes);
+  if (conflict) return { error: conflict };
+  if (scheduledAt && durationMinutes) {
+    const windowError = scheduleWindowError([{ scheduledAt, durationMinutes }], plan, tournament.startsAt, tournament.endsAt);
+    if (windowError) return { error: windowError };
+    if (fixture.isKnockout) {
+      const ordered = fixtures.filter((f) => f.competitionId === fixture.competitionId).sort((a, b) => (a.bracketMatchId ?? 0) - (b.bracketMatchId ?? 0));
+      const labels = [...new Set(ordered.map((f) => f.round))];
+      const previous = [...fixtures.filter((f) => f.groupLabel != null), ...ordered.filter((f) => labels.indexOf(f.round) < labels.indexOf(fixture.round))];
+      if (previous.some((f) => !f.scheduledAt || !f.durationMinutes)) return { error: "Schedule the group and earlier knockout rounds with match lengths first." };
+      if (previous.some((f) => Date.parse(scheduledAt) < Date.parse(f.scheduledAt!) + (f.durationMinutes! + plan.knockoutRestMinutes) * 60_000))
+        return { error: "Allow all feeder games to finish and teams to recover before this knockout kickoff." };
+    }
   }
+  const supabase = await createClient();
+  const { error } = await supabase.from("fixtures")
+    .update({ pitch_id: pitchId, scheduled_at: scheduledAt, duration_minutes: durationMinutes })
+    .eq("id", fixtureId).eq("tournament_id", tournament.id).select("id").single();
+  if (error) return { error: error.message };
 
   redirect(`/tournaments/${orgSlug}/${tournamentSlug}/fixtures`);
 }

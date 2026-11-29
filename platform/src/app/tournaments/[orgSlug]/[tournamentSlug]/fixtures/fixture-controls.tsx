@@ -29,6 +29,7 @@ const initialScoreActionState: ScoreActionState = { error: null };
 // message, which the confirm form already surfaces as state.error.
 export function FixtureControls({
   fixture,
+  timeZone,
   canAct,
   isAdmin,
   pitches,
@@ -38,6 +39,7 @@ export function FixtureControls({
   tournamentSlug,
 }: {
   fixture: FixtureWithTeams;
+  timeZone: string;
   canAct: boolean;
   isAdmin: boolean;
   pitches: Pitch[];
@@ -108,6 +110,7 @@ export function FixtureControls({
       )}
       {isAdmin && (
         <ScheduleForm
+            timeZone={timeZone}
           fixtureId={fixture.id}
           pitches={pitches}
           currentPitchId={fixture.pitchId}
@@ -127,6 +130,7 @@ function ScheduleForm({
   currentPitchId,
   currentScheduledAt,
   currentDurationMinutes,
+  timeZone,
   orgSlug,
   tournamentSlug,
 }: {
@@ -135,6 +139,7 @@ function ScheduleForm({
   currentPitchId: string | null;
   currentScheduledAt: string | null;
   currentDurationMinutes: number | null;
+  timeZone: string;
   orgSlug: string;
   tournamentSlug: string;
 }) {
@@ -162,7 +167,7 @@ function ScheduleForm({
       action={formAction}
       className="flex flex-wrap items-center gap-1 text-xs"
     >
-      <span className="text-zinc-400">Pitch/time (UK):</span>
+      <span className="text-zinc-400">Pitch/time ({timeZone}):</span>
       <select
         name="pitchId"
         defaultValue={currentPitchId ?? ""}
@@ -178,7 +183,7 @@ function ScheduleForm({
       <input
         name="scheduledAt"
         type="datetime-local"
-        defaultValue={formatUKDateTime(currentScheduledAt)}
+        defaultValue={formatUKDateTime(currentScheduledAt, timeZone)}
         className="rounded border border-zinc-300 px-1 py-0.5"
       />
       <input

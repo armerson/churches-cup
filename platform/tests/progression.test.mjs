@@ -198,6 +198,7 @@ test("signed-in display reads retain pitch labels and existing score metadata", 
 
 test("home-and-away leagues wait for the second leg", async () => {
   const scheduling = loadModule("scheduling", {
+    "./tournament-schedule": loadModule("tournament-schedule", {}),
     "brackets-manager": { BracketsManager },
     "brackets-memory-db": { InMemoryDatabase },
   });

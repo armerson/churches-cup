@@ -11,11 +11,13 @@ export function NoticesSection({
   orgSlug,
   tournamentSlug,
   notices,
+  timeZone,
 }: {
   tournamentId: string;
   orgSlug: string;
   tournamentSlug: string;
   notices: Notice[];
+  timeZone: string;
 }) {
   const boundPost = postNotice.bind(
     null,
@@ -45,7 +47,7 @@ export function NoticesSection({
                 <p>{n.message}</p>
                 <p className="text-xs text-zinc-400">
                   {new Date(n.createdAt).toLocaleString("en-GB", {
-                    timeZone: "Europe/London",
+                    timeZone,
                     day: "numeric",
                     month: "short",
                     hour: "2-digit",

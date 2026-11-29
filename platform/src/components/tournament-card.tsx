@@ -1,3 +1,4 @@
+import { formatMoney, countryName } from "@/lib/regions";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { DiscoverableTournament } from "@/lib/tournaments";
@@ -37,14 +38,14 @@ export function TournamentCard({
           </span>
           <span>
             <Icon name="pin" />
-            {t.venueName}
+            {t.venueName} · {countryName(t.region.country)}
           </span>
         </div>
-        <p className="tournament-card-time"><Icon name="clock" />{tournamentTimeLabel(t.schedule ?? DEFAULT_SCHEDULE, !!t.endsAt && t.endsAt !== t.startsAt)}<span>UK time</span></p>
+        <p className="tournament-card-time"><Icon name="clock" />{tournamentTimeLabel(t.schedule ?? DEFAULT_SCHEDULE, !!t.endsAt && t.endsAt !== t.startsAt)}<span>{t.schedule?.timeZone ?? "Europe/London"}</span></p>
         <div className="card-bottom">
           <span>
             {t.entryFeeCents
-              ? `£${(t.entryFeeCents / 100).toFixed(2)} per team`
+              ? `${formatMoney(t.entryFeeCents, t.region.currency)} per team`
               : "Free entry"}
           </span>
           <strong>

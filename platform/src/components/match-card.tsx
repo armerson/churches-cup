@@ -2,14 +2,14 @@ import type { ReactNode } from "react";
 import type { FixtureWithTeams } from "@/lib/fixtures";
 import { TeamCrest, StatusBadge } from "./ui";
 import { Icon } from "./icons";
-export function kickoffLabel(iso: string | null) {
+export function kickoffLabel(iso: string | null, timeZone = "Europe/London") {
   return iso
     ? new Date(iso).toLocaleString("en-GB", {
         day: "numeric",
         month: "short",
         hour: "2-digit",
         minute: "2-digit",
-        timeZone: "Europe/London",
+        timeZone,
       })
     : "Kick-off TBC";
 }
@@ -17,13 +17,13 @@ export function kickoffLabel(iso: string | null) {
 // length — durationMinutes is null for anything scheduled before this
 // was added, or a fixture an admin hand-scheduled without entering one,
 // so this stays silent rather than guessing a length.
-export function finishLabel(iso: string | null, durationMinutes: number | null): string | null {
+export function finishLabel(iso: string | null, durationMinutes: number | null, timeZone = "Europe/London"): string | null {
   if (!iso || durationMinutes == null) return null;
   const finish = new Date(new Date(iso).getTime() + durationMinutes * 60_000);
   return finish.toLocaleString("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
-    timeZone: "Europe/London",
+    timeZone,
   });
 }
 // Read-only display truncation only — the full name stays stored and
@@ -43,10 +43,12 @@ export function MatchCard({
   fixture: f,
   mine = false,
   controls,
+  timeZone = "Europe/London",
 }: {
   fixture: FixtureWithTeams;
   mine?: boolean;
   controls?: ReactNode;
+  timeZone?: string;
 }) {
   const s = f.score;
   const hasScore = s?.score1 != null && s?.score2 != null;
@@ -78,9 +80,9 @@ export function MatchCard({
       </div>
       <div className="match-kickoff">
         <Icon name="clock" />
-        <span>{f.scheduledAt ? <time dateTime={f.scheduledAt}>{kickoffLabel(f.scheduledAt)}</time> : "Kick-off TBC"}
-          {finishLabel(f.scheduledAt, f.durationMinutes) && <> – {finishLabel(f.scheduledAt, f.durationMinutes)}</>}
-          <small>UK time</small>
+        <span>{f.scheduledAt ? <time dateTime={f.scheduledAt}>{kickoffLabel(f.scheduledAt, timeZone)}</time> : "Kick-off TBC"}
+          {finishLabel(f.scheduledAt, f.durationMinutes, timeZone) && <> – {finishLabel(f.scheduledAt, f.durationMinutes, timeZone)}</>}
+          <small>{timeZone}</small>
         </span>
       </div>
       <div className="match-scoreboard">

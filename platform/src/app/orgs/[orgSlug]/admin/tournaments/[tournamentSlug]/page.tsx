@@ -1,4 +1,5 @@
 import { TournamentSchedule } from "@/components/tournament-schedule";
+import { formatMoney } from "@/lib/regions";
 import { ScheduleSettingsForm } from "./schedule-settings-form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -66,12 +67,13 @@ async function AdminContent({ params }: Props) {
   // scheduling tool last touched it); falls back to kickoff-only for a
   // fixture scheduled before match length started being persisted, or
   // hand-scheduled without entering one.
+  const eventTimeZone = tournament.schedule.timeZone;
   function latestKickoff(fs: typeof fixtures): string | null {
     const scheduled = fs.filter((f) => f.scheduledAt != null);
     if (scheduled.length === 0) return null;
     const latest = scheduled.reduce((a, b) => (a.scheduledAt! > b.scheduledAt! ? a : b));
     const kickoff = new Date(latest.scheduledAt!).toLocaleString("en-GB", {
-      timeZone: "Europe/London",
+      timeZone: eventTimeZone,
       weekday: "short",
       day: "numeric",
       month: "short",
@@ -80,7 +82,7 @@ async function AdminContent({ params }: Props) {
     });
     if (latest.durationMinutes == null) return kickoff;
     const finish = new Date(new Date(latest.scheduledAt!).getTime() + latest.durationMinutes * 60_000);
-    const finishTime = finish.toLocaleString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" });
+    const finishTime = finish.toLocaleString("en-GB", { timeZone: eventTimeZone, hour: "2-digit", minute: "2-digit" });
     return `${kickoff} (finishes ~${finishTime})`;
   }
   const lastGroupKickoff = latestKickoff(fixtures.filter((f) => !f.isKnockout));
@@ -112,7 +114,7 @@ async function AdminContent({ params }: Props) {
                 : ""}
               {tournament.ageCategory ? ` · ${tournament.ageCategory}` : ""} ·{" "}
               {tournament.entryFeeCents
-                ? `£${(tournament.entryFeeCents / 100).toFixed(2)} entry`
+                ? `${formatMoney(tournament.entryFeeCents, tournament.region.currency)} entry`
                 : "Free entry"}
             </span>
           </div>
@@ -272,6 +274,7 @@ async function AdminContent({ params }: Props) {
         </section>
 
         <NoticesSection
+          timeZone={tournament.schedule.timeZone}
           tournamentId={tournament.id}
           orgSlug={orgSlug}
           tournamentSlug={tournamentSlug}

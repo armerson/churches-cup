@@ -6,6 +6,7 @@ import {
   createTournament,
   type CreateTournamentFormState,
 } from "../../actions";
+import { COUNTRY_CODES, CURRENCIES, TIME_ZONES, countryName } from "@/lib/regions";
 import type { TournamentTemplate } from "@/lib/tournaments";
 
 const initialState: CreateTournamentFormState = { error: null };
@@ -21,6 +22,9 @@ const FIELD_NAMES = [
   "venueName",
   "venueAddress",
   "entryFee",
+  "country",
+  "currency",
+  "timeZone",
   "registrationClosesAt",
   "websiteRegistrationOpensAt",
   "appRegistrationOpensAt",
@@ -118,6 +122,7 @@ export function NewTournamentForm({
       venueName: v.venueName,
       venueAddress: v.venueAddress,
       entryFee: v.entryFee,
+      country: v.country, currency: v.currency, timeZone: v.timeZone,
       registrationClosesAt: v.registrationClosesAt,
       websiteRegistrationOpensAt: v.websiteRegistrationOpensAt,
       appRegistrationOpensAt: v.appRegistrationOpensAt,
@@ -150,6 +155,7 @@ export function NewTournamentForm({
                 venueName: template.venueName,
                 venueAddress: template.venueAddress,
                 entryFee: template.entryFee,
+                country: template.country, currency: template.currency, timeZone: template.timeZone,
                 isPublic: template.isPublic ? "on" : "",
               });
               writeDraft(orgSlug, form);
@@ -260,12 +266,22 @@ export function NewTournamentForm({
         </label>
       </fieldset>
 
+      <fieldset className="stack">
+        <legend className="font-semibold">Country &amp; local settings</legend>
+        <div className="admin-form-grid">
+          <label>Host country<select aria-label="Host country" name="country" defaultValue="GB">{COUNTRY_CODES.map((code) => <option key={code} value={code}>{countryName(code)}</option>)}</select></label>
+          <label>Time zone<select aria-label="Time zone" name="timeZone" defaultValue="Europe/London">{TIME_ZONES.map((zone) => <option key={zone} value={zone}>{zone.replaceAll("_", " ")}</option>)}</select></label>
+          <label>Entry currency<select aria-label="Entry currency" name="currency" defaultValue="GBP">{CURRENCIES.map((currency) => <option key={currency}>{currency}</option>)}</select></label>
+        </div>
+        <p className="text-sm muted">All registration and fixture times use this event’s time zone. Entry currency is fixed when you create the tournament. Payment availability depends on your organisation’s connected Stripe account; free events do not need Stripe.</p>
+      </fieldset>
+
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">
           Entry &amp; registration
         </legend>
         <label className="flex flex-col gap-1 text-sm">
-          Entry fee (£, leave blank or 0 for free)
+          Entry fee (in the selected currency; leave blank or 0 for free)
           <input
             name="entryFee"
             type="number"

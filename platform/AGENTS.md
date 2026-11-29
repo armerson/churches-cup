@@ -279,8 +279,9 @@ genuinely new:
 Tournament workspaces also expose **Date & timings** before fixture generation.
 The event window and independent group/knockout scheduling defaults live in
 `tournaments.settings.schedule`; saving that plan does not reschedule fixtures.
-Use `lib/tournament-schedule.ts` for validating the plan and converting UK wall
-times to/from UTC, including BST, rather than the server/browser local timezone.
+Use `lib/tournament-schedule.ts` for validating the plan and converting event
+wall times in `schedule.timeZone` to/from UTC, rather than the server/browser
+local timezone. Existing events default to Europe/London.
 Public overview/match-centre summaries distinguish planned starts from each
 fixture's actual kickoff. `tests/tournament-schedule.test.mjs` covers the plan,
 stage slot lengths/gaps, UK clock changes, and exact-tournament authorization.
@@ -1240,3 +1241,34 @@ run against a disposable test org, never real Churches Cup data).
   JS files used to verify a migration) are never committed — if you add
   a verification script, keep it out of the repo unless it's meant to be
   a lasting test.
+
+
+## Regional events and fixture recovery
+
+- New tournament creation stores `settings.region` (host country and entry
+  currency) and `settings.schedule.timeZone` (IANA identifier). No new schema
+  or permission grants. Legacy events retain GB/GBP and Europe/London.
+- Currency is fixed at tournament creation and copied by templates; date and
+  branding edits preserve it. Checkout and the payment record use the same
+  event currency. Only the explicitly listed two-decimal currencies in
+  `lib/regions.ts` are currently supported; add other exponents deliberately.
+  Host country does not imply the organiser legal entity's Stripe country.
+- Group/knockout plans now have independent `groupRestMinutes` and
+  `knockoutRestMinutes` (20 minutes by default), measured from final whistle
+  to next kickoff, distinct from pitch turnaround. The scheduler fills breaks
+  with other ready games or leaves idle slots. It checks team and pitch
+  reservations from fixtures outside the selected pass; confirmed games stay
+  fixed. Missing lengths on booked fixtures must be supplied first.
+- Knockout rounds wait for the previous round's finish plus recovery, including
+  TBD participants; knockouts also wait for all scheduled group games. Manual
+  edits check recovery, pitch occupancy, event window and knockout feeders.
+  Bulk passes reject schedules outside saved dates/start/finish before writes.
+- League matchdays use calendar days in the event zone so DST cannot move a
+  weekly kickoff by an hour. Display, bulk actions and manual controls use the
+  saved event zone; timestamps remain UTC.
+- `tests/fixture-spacing.test.mjs` exercises actual brackets-manager group
+  pairings, shared/parallel pitches, reservations, TBD knockout rounds, manual
+  conflicts and DST. Regional tests verify creation and mocked Stripe currency
+  consistency. Real cross-border payments/onboarding are not verified by these
+  mocked tests. Full interface translations and national-office onboarding
+  remain separate rollout work, not implied by choosing a host country.
