@@ -276,6 +276,8 @@ export async function getMyPostableTeams(): Promise<PostableTeam[]> {
   return [...byId.values()];
 }
 
+const MODERATION_PAGE_SIZE = 20;
+
 export type OrgReport = {
   id: string;
   targetType: string;
@@ -290,23 +292,32 @@ export type OrgReport = {
   preview: string | null;
 };
 
+export type Page<T> = { items: T[]; hasMore: boolean };
+
 // The organiser-facing moderation queue: open reports, each with a
 // short preview of what's actually being reported. isOrgAdmin() (the
 // caller) is a UI convenience as always — the real gate is
 // "org moderators view their org's reports"' RLS policy, which this
 // plain select relies on exactly like every other RLS-respecting read.
-export async function getOrgReports(orgId: string): Promise<OrgReport[]> {
+// `page` is 0-indexed; fetches one extra row beyond the page size to
+// know whether a next page exists without a separate count query.
+export async function getOrgReports(orgId: string, page = 0): Promise<Page<OrgReport>> {
   const supabase = await createClient();
+  const from = page * MODERATION_PAGE_SIZE;
   const { data: reports } = await supabase
     .from("reports")
     .select("id, target_type, target_id, reason, created_at, reporter_user_id")
     .eq("org_id", orgId)
     .eq("status", "open")
-    .order("created_at", { ascending: false });
-  if (!reports || reports.length === 0) return [];
+    .order("created_at", { ascending: false })
+    .range(from, from + MODERATION_PAGE_SIZE);
+  if (!reports || reports.length === 0) return { items: [], hasMore: false };
 
-  const postIds = reports.filter((r) => r.target_type === "post").map((r) => r.target_id);
-  const commentIds = reports.filter((r) => r.target_type === "comment").map((r) => r.target_id);
+  const hasMore = reports.length > MODERATION_PAGE_SIZE;
+  const pageRows = hasMore ? reports.slice(0, MODERATION_PAGE_SIZE) : reports;
+
+  const postIds = pageRows.filter((r) => r.target_type === "post").map((r) => r.target_id);
+  const commentIds = pageRows.filter((r) => r.target_type === "comment").map((r) => r.target_id);
   const [{ data: posts }, { data: comments }] = await Promise.all([
     postIds.length > 0
       ? supabase.from("posts").select("id, title, body").in("id", postIds)
@@ -318,24 +329,87 @@ export async function getOrgReports(orgId: string): Promise<OrgReport[]> {
   const postPreview = new Map((posts ?? []).map((p) => [p.id, p.title || p.body || ""]));
   const commentPreview = new Map((comments ?? []).map((c) => [c.id, c.body]));
 
-  return reports.map((r) => ({
-    id: r.id,
-    targetType: r.target_type,
-    targetId: r.target_id,
-    reason: r.reason,
-    createdAt: r.created_at,
-    reporterUserId: r.reporter_user_id,
-    preview: r.target_type === "post" ? (postPreview.get(r.target_id) ?? null) : (commentPreview.get(r.target_id) ?? null),
-  }));
+  return {
+    items: pageRows.map((r) => ({
+      id: r.id,
+      targetType: r.target_type,
+      targetId: r.target_id,
+      reason: r.reason,
+      createdAt: r.created_at,
+      reporterUserId: r.reporter_user_id,
+      preview: r.target_type === "post" ? (postPreview.get(r.target_id) ?? null) : (commentPreview.get(r.target_id) ?? null),
+    })),
+    hasMore,
+  };
 }
 
 // Testimonies/ministry stories awaiting approval for this org — the
 // other half of the moderation queue (create_post() always lands these
-// in pending_review, see step 1; nothing before this surfaced them
-// anywhere other than the main feed itself).
-export async function getOrgPendingPosts(orgId: string): Promise<CommunityPost[]> {
-  const feed = await getCommunityFeed();
-  return feed.filter((p) => p.orgId === orgId && p.status === "pending_review");
+// in pending_review, see step 1).
+//
+// Queries `posts` directly, scoped to this org and pending_review,
+// rather than filtering getCommunityFeed()'s output as a previous
+// version did. That was a real bug, not just a missing pagination
+// nicety: getCommunityFeed() caps itself at the 50 most recently
+// created posts PLATFORM-WIDE (across every org) before this function
+// ever filtered by org — a pending testimony could silently vanish
+// from the moderation queue the moment 50 newer posts existed anywhere
+// on the platform, long before any pagination control would have been
+// needed to reach it.
+export async function getOrgPendingPosts(orgId: string, page = 0): Promise<Page<CommunityPost>> {
+  const supabase = await createClient();
+  const from = page * MODERATION_PAGE_SIZE;
+  const { data: rows } = await supabase
+    .from("posts")
+    .select(
+      `id, org_id, tournament_id, author_user_id, author_team_id, post_type, title, body, image_url, status, created_at,
+       organisations(name), tournaments(name), teams(name)`,
+    )
+    .eq("org_id", orgId)
+    .eq("status", "pending_review")
+    .order("created_at", { ascending: false })
+    .range(from, from + MODERATION_PAGE_SIZE);
+  if (!rows || rows.length === 0) return { items: [], hasMore: false };
+
+  const hasMore = rows.length > MODERATION_PAGE_SIZE;
+  const pageRows = hasMore ? rows.slice(0, MODERATION_PAGE_SIZE) : rows;
+
+  const authorIds = [...new Set(pageRows.map((r) => r.author_user_id).filter((id): id is string => id != null))];
+  const { data: profiles } =
+    authorIds.length > 0
+      ? await supabase.from("profiles").select("id, full_name").in("id", authorIds)
+      : { data: [] as { id: string; full_name: string | null }[] };
+  const nameById = new Map((profiles ?? []).map((p) => [p.id, p.full_name || "A participant"]));
+
+  return {
+    items: pageRows.map((row) => {
+      const org = Array.isArray(row.organisations) ? row.organisations[0] : row.organisations;
+      const tournament = Array.isArray(row.tournaments) ? row.tournaments[0] : row.tournaments;
+      const team = Array.isArray(row.teams) ? row.teams[0] : row.teams;
+      return {
+        id: row.id,
+        orgId: row.org_id,
+        orgName: org?.name ?? "",
+        tournamentId: row.tournament_id,
+        tournamentName: tournament?.name ?? null,
+        authorUserId: row.author_user_id,
+        authorName: row.author_user_id ? (nameById.get(row.author_user_id) ?? "A participant") : null,
+        authorTeamName: team?.name ?? null,
+        postType: row.post_type,
+        title: row.title,
+        body: row.body,
+        imageUrl: row.image_url,
+        status: row.status,
+        createdAt: row.created_at,
+        reactionCounts: {},
+        myReaction: null,
+        comments: [],
+        poll: null,
+        isModerator: true,
+      };
+    }),
+    hasMore,
+  };
 }
 
 // A preference, not a security boundary — see the blocks table's own
@@ -378,29 +452,36 @@ export type ModerationLogEntry = {
 // here was written by moderate_post()/moderate_comment()/
 // resolve_report() themselves (20261129260000) — nothing in the app
 // ever writes this table directly (no grant exists for that).
-export async function getModerationLog(orgId: string): Promise<ModerationLogEntry[]> {
+export async function getModerationLog(orgId: string, page = 0): Promise<Page<ModerationLogEntry>> {
   const supabase = await createClient();
+  const from = page * MODERATION_PAGE_SIZE;
   const { data: rows } = await supabase
     .from("moderation_audit_log")
     .select("id, actor_user_id, action, target_type, target_id, created_at")
     .eq("org_id", orgId)
     .order("created_at", { ascending: false })
-    .limit(100);
-  if (!rows || rows.length === 0) return [];
+    .range(from, from + MODERATION_PAGE_SIZE);
+  if (!rows || rows.length === 0) return { items: [], hasMore: false };
 
-  const actorIds = [...new Set(rows.map((r) => r.actor_user_id).filter((id): id is string => id != null))];
+  const hasMore = rows.length > MODERATION_PAGE_SIZE;
+  const pageRows = hasMore ? rows.slice(0, MODERATION_PAGE_SIZE) : rows;
+
+  const actorIds = [...new Set(pageRows.map((r) => r.actor_user_id).filter((id): id is string => id != null))];
   const { data: profiles } =
     actorIds.length > 0
       ? await supabase.from("profiles").select("id, full_name").in("id", actorIds)
       : { data: [] as { id: string; full_name: string | null }[] };
   const nameById = new Map((profiles ?? []).map((p) => [p.id, p.full_name || "An admin"]));
 
-  return rows.map((r) => ({
-    id: r.id,
-    actorName: r.actor_user_id ? (nameById.get(r.actor_user_id) ?? "An admin") : "An admin",
-    action: r.action,
-    targetType: r.target_type,
-    targetId: r.target_id,
-    createdAt: r.created_at,
-  }));
+  return {
+    items: pageRows.map((r) => ({
+      id: r.id,
+      actorName: r.actor_user_id ? (nameById.get(r.actor_user_id) ?? "An admin") : "An admin",
+      action: r.action,
+      targetType: r.target_type,
+      targetId: r.target_id,
+      createdAt: r.created_at,
+    })),
+    hasMore,
+  };
 }

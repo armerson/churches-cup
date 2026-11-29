@@ -512,12 +512,43 @@ several real gaps, closed in this order (each independently verified):
    still a preference, not RLS, exactly as designed in step 1.
 
 **Still open, deliberately not fixed this pass** (lower priority, or
-genuinely need a product decision first): no reports-queue
-pagination; no post editing (delete-and-repost only); no image upload
-(pasted URL only); the notices/posts convergence question above; and
-none of this has been exercised against a real browser session yet —
-only the local RLS harness, `npm test`, typecheck, build, and
-curl-level render checks against the real Supabase project.
+genuinely need a product decision first): no post editing
+(delete-and-repost only); no image upload (pasted URL only); the
+notices/posts convergence question above; and none of this has been
+exercised against a real browser session yet — only the local RLS
+harness, `npm test`, typecheck, build, and curl-level render checks
+against the real Supabase project. (Reports-queue pagination was
+closed later — see below.)
+
+## Reports-queue pagination (and a real bug it surfaced)
+
+Closed the "no reports-queue pagination" gap on `/orgs/[orgSlug]/admin/
+community` — open reports, pending posts, and the activity log all now
+page 20 at a time (`MODERATION_PAGE_SIZE` in `lib/community.ts`), via
+`?reportsPage=`/`?pendingPage=`/`?logPage=` query params each with
+independent Previous/Next links that preserve the other two lists'
+current page. Each list function now returns `{ items, hasMore }`
+(`Page<T>`) by fetching one row beyond the page size via `.range(from,
+from + PAGE_SIZE)` (Postgrest's range is inclusive, so this fetches
+exactly `PAGE_SIZE + 1` rows — confirmed from the installed
+`postgrest-js` source, not assumed) rather than a separate count query.
+
+**Found a real bug while doing this, not just adding pagination to
+something that already worked**: `getOrgPendingPosts()` used to derive
+its answer by calling `getCommunityFeed()` (the public feed, capped at
+the 50 most recently created posts **platform-wide**, across every
+org) and filtering that down to the requested org's `pending_review`
+posts. A pending testimony could silently vanish from an org's own
+moderation queue the moment 50 newer posts existed anywhere else on
+the platform — nothing to do with how many pages existed, a correctness
+bug regardless of pagination. Fixed by querying `posts` directly,
+scoped to `org_id` + `status = 'pending_review'`, with its own
+`order`/`range` — the same org-scoped shape `getOrgReports()` already
+had. **Verified locally**: inserted 60 unrelated published posts into a
+different org (newer than three pending testimonies in the org being
+tested) and confirmed the org-scoped query still finds all three —
+exactly the scenario the old global-feed-filtering approach would have
+missed.
 
 ## Notification preferences (closed the "all-or-nothing push" gap)
 

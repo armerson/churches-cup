@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import { Suspense } from "react";
 import { isOrgAdmin } from "@/lib/orgs";
 import { getOrgIdBySlug } from "@/lib/tournaments";
@@ -6,9 +7,12 @@ import { getOrgReports, getOrgPendingPosts, getModerationLog } from "@/lib/commu
 import { PageHeading, Skeleton, EmptyState } from "@/components/ui";
 import { resolveReportAction, moderatePendingPostAction } from "./actions";
 
-type Props = { params: Promise<{ orgSlug: string }> };
+type Props = {
+  params: Promise<{ orgSlug: string }>;
+  searchParams: Promise<{ reportsPage?: string; pendingPage?: string; logPage?: string }>;
+};
 
-export default function CommunityModerationPage({ params }: Props) {
+export default function CommunityModerationPage({ params, searchParams }: Props) {
   return (
     <main className="page-container">
       <PageHeading
@@ -17,10 +21,15 @@ export default function CommunityModerationPage({ params }: Props) {
         description="Open reports and posts awaiting review for your organisation."
       />
       <Suspense fallback={<Skeleton cards={3} />}>
-        <ModerationContent params={params} />
+        <ModerationContent params={params} searchParams={searchParams} />
       </Suspense>
     </main>
   );
+}
+
+function toPage(value: string | undefined): number {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
 function reportTime(iso: string): string {
@@ -33,24 +42,34 @@ function reportTime(iso: string): string {
   });
 }
 
-async function ModerationContent({ params }: Props) {
+async function ModerationContent({ params, searchParams }: Props) {
   const { orgSlug } = await params;
+  const sp = await searchParams;
   if (!(await isOrgAdmin(orgSlug))) notFound();
   const orgId = await getOrgIdBySlug(orgSlug);
   if (!orgId) notFound();
 
-  const [reports, pendingPosts, log] = await Promise.all([
-    getOrgReports(orgId),
-    getOrgPendingPosts(orgId),
-    getModerationLog(orgId),
+  const reportsPage = toPage(sp.reportsPage);
+  const pendingPage = toPage(sp.pendingPage);
+  const logPage = toPage(sp.logPage);
+
+  const [reportsResult, pendingResult, logResult] = await Promise.all([
+    getOrgReports(orgId, reportsPage),
+    getOrgPendingPosts(orgId, pendingPage),
+    getModerationLog(orgId, logPage),
   ]);
+  const reports = reportsResult.items;
+  const pendingPosts = pendingResult.items;
+  const log = logResult.items;
 
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2">
-        <h2 className="font-medium">Awaiting review ({pendingPosts.length})</h2>
+        <h2 className="font-medium">Awaiting review{pendingPage > 0 ? ` (page ${pendingPage + 1})` : ""}</h2>
         {pendingPosts.length === 0 ? (
-          <p className="text-sm text-zinc-500">Nothing is waiting for approval.</p>
+          <p className="text-sm text-zinc-500">
+            {pendingPage > 0 ? "No more posts waiting for approval." : "Nothing is waiting for approval."}
+          </p>
         ) : (
           <ul className="flex flex-col gap-2">
             {pendingPosts.map((post) => {
@@ -80,10 +99,11 @@ async function ModerationContent({ params }: Props) {
             })}
           </ul>
         )}
+        <PageLinks sp={sp} field="pendingPage" page={pendingPage} hasMore={pendingResult.hasMore} />
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="font-medium">Open reports ({reports.length})</h2>
+        <h2 className="font-medium">Open reports{reportsPage > 0 ? ` (page ${reportsPage + 1})` : ""}</h2>
         {reports.length === 0 ? (
           <EmptyState icon="shield" title="No open reports" description="Reported posts and comments will appear here." />
         ) : (
@@ -115,10 +135,11 @@ async function ModerationContent({ params }: Props) {
             })}
           </ul>
         )}
+        <PageLinks sp={sp} field="reportsPage" page={reportsPage} hasMore={reportsResult.hasMore} />
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="font-medium">Activity log</h2>
+        <h2 className="font-medium">Activity log{logPage > 0 ? ` (page ${logPage + 1})` : ""}</h2>
         {log.length === 0 ? (
           <p className="text-sm text-zinc-500">No moderation actions yet.</p>
         ) : (
@@ -130,7 +151,49 @@ async function ModerationContent({ params }: Props) {
             ))}
           </ul>
         )}
+        <PageLinks sp={sp} field="logPage" page={logPage} hasMore={logResult.hasMore} />
       </section>
+    </div>
+  );
+}
+
+// Preserves the other two lists' page params when linking to the next/
+// previous page of this one, so moving through the activity log (say)
+// doesn't reset which page of open reports is showing.
+function PageLinks({
+  sp,
+  field,
+  page,
+  hasMore,
+}: {
+  sp: { reportsPage?: string; pendingPage?: string; logPage?: string };
+  field: "reportsPage" | "pendingPage" | "logPage";
+  page: number;
+  hasMore: boolean;
+}) {
+  if (page === 0 && !hasMore) return null;
+  const hrefFor = (target: number) => {
+    const params = new URLSearchParams();
+    if (sp.reportsPage) params.set("reportsPage", sp.reportsPage);
+    if (sp.pendingPage) params.set("pendingPage", sp.pendingPage);
+    if (sp.logPage) params.set("logPage", sp.logPage);
+    if (target > 0) params.set(field, String(target));
+    else params.delete(field);
+    const qs = params.toString();
+    return qs ? `?${qs}` : "?";
+  };
+  return (
+    <div className="flex gap-3 text-xs">
+      {page > 0 && (
+        <Link href={hrefFor(page - 1)} className="underline">
+          Previous
+        </Link>
+      )}
+      {hasMore && (
+        <Link href={hrefFor(page + 1)} className="underline">
+          Next
+        </Link>
+      )}
     </div>
   );
 }
