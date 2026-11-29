@@ -183,11 +183,39 @@ time — see "Never attempt the whole brief in one slice" below):
   wants) are all natural next steps now the infrastructure exists —
   deliberately not all added in the same slice as the infrastructure
   itself.
-- **Configurable promotional section.** `PromoSection` in `page.tsx` is a
-  hard-coded placeholder, not wired to a database table — it exists so
-  the hub's layout has a settled position for it. A real version needs
-  an admin-managed table (title/body/link/image/active dates) and its
-  own RLS, the same way `notices` already works for announcements.
+**Configurable promotional section** — built:
+
+- `supabase/migrations/20261129150000_promotions.sql` — a `promotions`
+  table (title/body/link_url/image_url/is_active/starts_at/ends_at/
+  sort_order), deliberately **platform-scoped, not org-scoped** (unlike
+  `notices`) — this is Ambassadors' own cross-tournament real estate, so
+  it's gated by `is_platform_admin()` rather than any org's own admin
+  roles. Two permissive SELECT policies, same pattern as `notices`: the
+  public only sees rows that are active AND within their start/end
+  window (so scheduling one for later, or letting one expire, needs no
+  second write at the right moment); a platform admin's own
+  `for all using (is_platform_admin())` policy sees and manages
+  everything regardless of window. Verified locally with real
+  authenticated-role queries: the admin sees all 4 test rows (active,
+  future-scheduled, expired, disabled) while a plain user sees only the
+  1 genuinely active one, a forged insert as a non-admin is rejected,
+  and a non-admin's delete attempt affects zero rows.
+- `lib/orgs.ts`'s new `isPlatformAdmin()` — the first thing in this app
+  gated by `is_platform_admin()`. Calls it via RPC rather than selecting
+  from `platform_admins` directly (a non-admin has no read grant on that
+  table at all) — the function is SECURITY DEFINER specifically so this
+  check works without one.
+- `/platform-admin/promotions` — a new, platform-wide admin area
+  (distinct from `/orgs/[orgSlug]/admin`, since this isn't any one
+  org's content) to create/enable/disable/delete promotions.
+  **Bootstrapping note**: there's no UI to make the first platform
+  admin — insert that first row into `platform_admins` by hand in the
+  Supabase SQL editor, the same chicken-and-egg every other
+  platform-admin-gated action (creating an organisation) already has.
+- The home hub's `PromoSection` is now real: `getActivePromotions()`,
+  rendered as a card list (image optional, whole card a link when
+  `linkUrl` is set), rendering nothing at all when there's nothing
+  active rather than an empty shell.
 - **App-exclusive early access UI.** The backend half of this already
   existed before this slice — `register_team_for_tournament()` takes a
   `p_channel` (`'website'` | `'app'`) parameter precisely for this — but

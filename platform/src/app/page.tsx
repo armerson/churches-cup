@@ -4,6 +4,8 @@ import { getCurrentUser, getCurrentMemberships } from "@/lib/auth";
 import { getMyTeams } from "@/lib/teams";
 import { getMyRegistrations } from "@/lib/rosters";
 import { listPublicTournaments } from "@/lib/tournaments";
+import { getActivePromotions } from "@/lib/promotions";
+import { isPlatformAdmin } from "@/lib/orgs";
 import { signOut } from "./(auth)/actions";
 import { RecoveryRedirect } from "./recovery-redirect";
 import { PushNotificationsButton } from "./push-notifications-button";
@@ -24,7 +26,9 @@ export default function Home() {
         <SessionPanel />
       </Suspense>
 
-      <PromoSection />
+      <Suspense fallback={null}>
+        <PromoSection />
+      </Suspense>
     </main>
   );
 }
@@ -68,6 +72,10 @@ async function SessionPanel() {
 
       <Suspense fallback={<p className="text-sm text-zinc-400">Loading your organisations…</p>}>
         <MembershipsList />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <PlatformAdminLink />
       </Suspense>
 
       <form action={signOut}>
@@ -217,20 +225,55 @@ async function MembershipsList() {
   );
 }
 
-// Static placeholder for "promote other Ambassadors events, apps and
-// services" — deliberately NOT wired to a database table yet. A real
-// admin-configurable version (so this can change without a code
-// deploy) is scoped as a follow-up slice; this hard-coded block exists
-// so the hub's layout and position for it are settled now, and so the
-// section reads as genuinely coming next rather than invented out of
-// nothing. See AGENTS.md.
-function PromoSection() {
+// "Promote other Ambassadors events, apps and services" — platform-wide,
+// not tied to any one tournament, so it's managed at /platform-admin/
+// promotions (gated by is_platform_admin(), not any org's own admin
+// roles) rather than alongside a tournament's own admin pages. Renders
+// nothing at all if there are no active promotions, rather than an
+// empty "More from Ambassadors" shell with nothing in it.
+async function PromoSection() {
+  const promotions = await getActivePromotions();
+  if (promotions.length === 0) return null;
+
   return (
     <section className="flex flex-col gap-2 rounded border border-zinc-200 bg-zinc-50 px-3 py-3">
       <h2 className="text-sm font-medium text-zinc-600">More from Ambassadors</h2>
-      <p className="text-sm text-zinc-500">
-        News, other Ambassadors programmes and ways to get involved will appear here.
-      </p>
+      <ul className="flex flex-col gap-2">
+        {promotions.map((p) => {
+          const card = (
+            <>
+              {p.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element -- admin-entered external URL, not a local/optimizable asset
+                <img src={p.imageUrl} alt="" className="h-28 w-full rounded object-cover" />
+              )}
+              <p className="font-medium text-zinc-700">{p.title}</p>
+              <p className="text-sm text-zinc-500">{p.body}</p>
+            </>
+          );
+          return (
+            <li key={p.id} className="flex flex-col gap-1">
+              {p.linkUrl ? (
+                <Link href={p.linkUrl} className="flex flex-col gap-1 rounded hover:opacity-90">
+                  {card}
+                </Link>
+              ) : (
+                <div className="flex flex-col gap-1">{card}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </section>
+  );
+}
+
+async function PlatformAdminLink() {
+  const allowed = await isPlatformAdmin();
+  if (!allowed) return null;
+
+  return (
+    <Link href="/platform-admin/promotions" className="text-sm underline">
+      Manage promotions
+    </Link>
   );
 }

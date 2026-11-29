@@ -67,6 +67,20 @@ environments — the public key is what every subscribed browser's push
 registration is tied to, so rotating it invalidates existing
 subscriptions.
 
+## Promotions (configurable promo section)
+
+Apply `supabase/migrations/20261129150000_promotions.sql` in the hosted
+project's SQL Editor. There's no UI to create the first platform admin —
+insert it by hand:
+
+```sql
+insert into platform_admins (user_id)
+values ('<the user's id from auth.users>');
+```
+
+Once that row exists, that user can manage promotions at
+`/platform-admin/promotions`.
+
 ## Team creation permissions
 
 If the existing hosted schema reports `permission denied for table teams`,
