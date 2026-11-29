@@ -1,6 +1,7 @@
 import "server-only";
 import { readBranding, type TournamentBranding } from "./branding";
 import { readSchedule, type TournamentSchedule } from "./tournament-schedule";
+import { parseTournamentType, type TournamentType } from "./playing-sessions";
 import { createClient } from "./supabase/server";
 
 export type TournamentDetail = {
@@ -22,6 +23,7 @@ export type TournamentDetail = {
   isPublic: boolean;
   suppressPublicResults: boolean;
   orgName: string;
+  tournamentType: TournamentType;
 };
 
 // Not cached, same reason as lib/teams.ts — reads the session cookie
@@ -37,7 +39,7 @@ export async function getTournamentBySlug(
     .select(
       `id, name, status, format, age_category, max_teams, starts_at, ends_at, venue,
        entry_fee_cents, registration_closes_at, website_registration_opens_at,
-       app_registration_opens_at, is_public, suppress_public_results, settings, organisations!inner(slug, name)`,
+       app_registration_opens_at, is_public, suppress_public_results, settings, tournament_type, organisations!inner(slug, name)`,
     )
     .eq("slug", tournamentSlug)
     .eq("organisations.slug", orgSlug)
@@ -68,7 +70,34 @@ export async function getTournamentBySlug(
     isPublic: data.is_public,
     suppressPublicResults: data.suppress_public_results,
     orgName: org?.name ?? "",
+    tournamentType: parseTournamentType(data.tournament_type) ?? "single_day",
   };
+}
+
+export type PlayingSession = {
+  id: string;
+  sessionDate: string | null;
+  weekday: number | null;
+  startTime: string;
+  endTime: string;
+};
+
+// Multi-day sessions in date order, weekly ones Monday→Sunday.
+export async function getPlayingSessions(tournamentId: string): Promise<PlayingSession[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("playing_sessions")
+    .select("id, session_date, weekday, start_time, end_time")
+    .eq("tournament_id", tournamentId)
+    .order("session_date", { ascending: true, nullsFirst: false })
+    .order("weekday", { ascending: true, nullsFirst: false });
+  return (data ?? []).map((s) => ({
+    id: s.id,
+    sessionDate: s.session_date,
+    weekday: s.weekday,
+    startTime: String(s.start_time).slice(0, 5),
+    endTime: String(s.end_time).slice(0, 5),
+  }));
 }
 
 export async function getRegistrationCount(

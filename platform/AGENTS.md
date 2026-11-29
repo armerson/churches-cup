@@ -1183,6 +1183,72 @@ as broken.
   verified standalone against a real public-URL shape, an unrelated
   external URL, and `null`.
 
+# Tournament types + Playing Sessions (scheduling redesign, slice 1)
+
+Creating a tournament now starts with a choice of three types
+(`/orgs/[orgSlug]/admin/tournaments/new` with no `?type=` shows the
+picker):
+
+- **1-day** (`single_day`) — the existing create form and flow,
+  unchanged. It's what the organiser knows best, so nothing about it
+  was altered beyond a hidden `tournamentType` field. Every tournament
+  that existed before this migration defaults to `single_day`.
+- **Multi-day** (`multi_day`) — the form swaps Starts/Ends for a list
+  of playing days (date + from/until each, at least two). The
+  tournament's own `starts_at`/`ends_at` are derived from the
+  earliest/latest day, and re-derived whenever a day is added or
+  removed later (`syncMultiDayRange` in `admin/actions.ts`).
+- **Weekly** (`weekly`) — a season start/end plus any set of weekdays
+  (one night or all seven — the organiser explicitly asked for no cap
+  beyond "just select the days"), each with its own hours.
+
+`20261129300000_tournament_types_playing_sessions.sql` adds
+`tournaments.tournament_type` and a `playing_sessions` table — one row
+per date (multi-day) or per weekday (weekly), exactly one of
+`session_date`/`weekday` set (check constraint), unique per tournament,
+finish after start. RLS mirrors `notices`: readable wherever the
+tournament is, managed by `administers_tournament()`. `anon` got both a
+`playing_sessions` grant and `tournament_type` added to its
+column-restricted `tournaments` grant. **Apply this migration before
+deploying the code** — `getTournamentBySlug()` now selects
+`tournament_type`, so without the column every tournament page fails
+to load.
+
+- `lib/playing-sessions.ts` — pure, import-free parsing/validation
+  (`parsePlayingSessions`, `parseSessionRow`, `describeSession`),
+  covered by `tests/playing-sessions.test.mjs`.
+- `createTournament` inserts the tournament with `.select("id")`, then
+  its sessions; if the sessions insert fails it deletes the tournament
+  again so a resubmit doesn't hit the duplicate-name check.
+- Admin tournament page: a "Playing days"/"Playing nights" section
+  (list, remove, add) for multi-day/weekly, and the type in the header.
+  `addPlayingSession` takes the type from the server-loaded tournament,
+  never the form.
+- The create form's session rows persist to sessionStorage (same
+  remount-after-failed-submit reason as the rest of that form), read
+  via `useSyncExternalStore` so a restored draft can't cause a
+  hydration mismatch.
+- **Verified locally**: default type for pre-existing rows, duplicate
+  weekday/date rejected, date+weekday together rejected, backwards
+  times rejected, unknown type rejected, outsider can read but not
+  insert/delete, anon reads a published tournament's sessions but not a
+  draft's, tournament delete cascades. (The local auth stub errors when
+  `anon` runs after `reset "test.current_user_id"` — it casts `''` to
+  uuid; real `auth.uid()` returns null. Run anon checks in a fresh
+  session.)
+
+**Not done yet — later slices of this same model, not separate
+engines**: the existing bulk schedulers (`scheduleGroupFixtures`,
+`scheduleLeagueFixtures`, `scheduleKnockoutFixtures`) don't read
+`playing_sessions` yet; no per-session pitches/venues; no stage→session
+assignment (group nights, knockout evenings, finals night); no
+fixed/rotating/flexible/manual allocation; no feasibility calculator or
+preview-before-publish; no team availability, min/max matches per
+evening, recovery periods, excluded dates, postponements or catch-up
+sessions. The "Date & timings" form still shows for every type and can
+change a multi-day tournament's start/end independently of its playing
+days until slice 2 reconciles the two.
+
 # Consolidation phase — preparing for a closed beta with real team managers
 
 Having built out the core platform (tournaments, community, push,

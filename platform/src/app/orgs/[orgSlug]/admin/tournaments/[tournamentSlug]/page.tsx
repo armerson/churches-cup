@@ -22,6 +22,8 @@ import { PreviewSetupForm } from "./preview-setup-form";
 import { ScheduleGroupsForm } from "./schedule-groups-form";
 import { ScheduleLeagueForm } from "./schedule-league-form";
 import { ScheduleKnockoutsForm } from "./schedule-knockouts-form";
+import { PlayingSessionsSection } from "./playing-sessions-section";
+import { TOURNAMENT_TYPE_LABEL } from "@/lib/playing-sessions";
 
 type Props = { params: Promise<{ orgSlug: string; tournamentSlug: string }> };
 
@@ -106,6 +108,7 @@ async function AdminContent({ params }: Props) {
           <div className="flex flex-wrap items-center gap-2 mt-3">
             <StatusBadge status={tournament.status} />
             <span className="text-xs muted">
+              {TOURNAMENT_TYPE_LABEL[tournament.tournamentType]} ·{" "}
               {tournament.isPublic ? "Public tournament" : "Private tournament"}
               {tournament.maxTeams
                 ? ` · ${tournament.maxTeams} team capacity`
@@ -155,6 +158,14 @@ async function AdminContent({ params }: Props) {
         </a>
       </nav>
       <div className="admin-workspace">
+        {tournament.tournamentType !== "single_day" && (
+          <PlayingSessionsSection
+            tournamentId={tournament.id}
+            tournamentType={tournament.tournamentType}
+            orgSlug={orgSlug}
+            tournamentSlug={tournamentSlug}
+          />
+        )}
         <section id="date-timings" className="admin-section wide">
           <h2>Date &amp; timings</h2>
           <ScheduleSettingsForm tournamentId={tournament.id} orgSlug={orgSlug} tournamentSlug={tournamentSlug} startsAt={tournament.startsAt} endsAt={tournament.endsAt} schedule={tournament.schedule} />

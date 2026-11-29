@@ -17,6 +17,11 @@ import { isOrgAdmin } from "@/lib/orgs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getTournamentAudienceUserIds, sendPushToUsers } from "@/lib/push";
 import { parseScheduleForm, parseUKDateTime } from "@/lib/tournament-schedule";
+import {
+  parsePlayingSessions,
+  parseSessionRow,
+  parseTournamentType,
+} from "@/lib/playing-sessions";
 
 export type FormState = { error: string | null };
 
@@ -172,6 +177,15 @@ export async function createTournament(
     return { error: "Entry fee must be a valid amount.", values };
   }
 
+  const tournamentType = parseTournamentType(formData.get("tournamentType") ?? "single_day");
+  if (!tournamentType) {
+    return { error: "Choose a tournament type.", values };
+  }
+  const parsedSessions = parsePlayingSessions(tournamentType, formData, startsAt, endsAt);
+  if (parsedSessions.error !== null) {
+    return { error: parsedSessions.error, values };
+  }
+
   const orgId = await getOrgIdBySlug(orgSlug);
   if (!orgId) {
     return { error: "Organisation not found.", values };
@@ -185,31 +199,55 @@ export async function createTournament(
   // requires org_admin/tournament_admin via has_org_role(); a non-admin's
   // insert is rejected by Postgres itself, not by this code.
   const supabase = await createClient();
-  const { error } = await supabase.from("tournaments").insert({
-    org_id: orgId,
-    name,
-    slug,
-    format,
-    age_category: ageCategory,
-    max_teams: maxTeams,
-    is_public: isPublic,
-    starts_at: startsAt,
-    ends_at: endsAt,
-    venue,
-    entry_fee_cents: entryFeeCents,
-    registration_closes_at: registrationClosesAt,
-    website_registration_opens_at: websiteRegistrationOpensAt,
-    app_registration_opens_at: appRegistrationOpensAt,
-  });
+  const { data: created, error } = await supabase
+    .from("tournaments")
+    .insert({
+      org_id: orgId,
+      name,
+      slug,
+      format,
+      age_category: ageCategory,
+      max_teams: maxTeams,
+      is_public: isPublic,
+      starts_at: parsedSessions.startsAt,
+      ends_at: parsedSessions.endsAt,
+      venue,
+      entry_fee_cents: entryFeeCents,
+      registration_closes_at: registrationClosesAt,
+      website_registration_opens_at: websiteRegistrationOpensAt,
+      app_registration_opens_at: appRegistrationOpensAt,
+      tournament_type: tournamentType,
+    })
+    .select("id")
+    .single();
 
-  if (error) {
-    if (error.code === "23505") {
+  if (error || !created) {
+    if (error?.code === "23505") {
       return {
         error: `A tournament named "${name}" already exists for this organisation — change the name below and resubmit, or go to its existing admin page instead.`,
         values,
       };
     }
-    return { error: error.message, values };
+    return { error: error?.message ?? "Could not create the tournament.", values };
+  }
+
+  if (parsedSessions.sessions.length > 0) {
+    const { error: sessionsError } = await supabase.from("playing_sessions").insert(
+      parsedSessions.sessions.map((s) => ({
+        tournament_id: created.id,
+        session_date: s.sessionDate,
+        weekday: s.weekday,
+        start_time: s.startTime,
+        end_time: s.endTime,
+      })),
+    );
+    if (sessionsError) {
+      // Don't leave a multi-day/weekly tournament behind with no sessions —
+      // undo the insert so a resubmit starts clean (and doesn't then hit
+      // the duplicate-name check against this half-created row).
+      await supabase.from("tournaments").delete().eq("id", created.id);
+      return { error: `Could not save the playing sessions: ${sessionsError.message}`, values };
+    }
   }
 
   redirect(`/orgs/${orgSlug}/admin/tournaments/${slug}`);
@@ -349,6 +387,80 @@ export async function toggleCompetitionJunior(
   await supabase.from("competitions").update({ is_junior: !currentValue }).eq("id", competitionId);
 
   redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+}
+
+// Adds one playing session to an existing multi-day/weekly tournament.
+// The tournaments_type comes from the server-loaded tournament, not the
+// form, so a forged field can't add a weekday row to a multi-day event.
+// RLS ("tournament admins manage playing sessions") is the real gate; the
+// unique indexes stop a duplicate date/weekday.
+export async function addPlayingSession(
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+  _prevState: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
+  if (!tournament || tournament.id !== tournamentId || tournament.tournamentType === "single_day") {
+    return { error: "This tournament doesn't use playing sessions." };
+  }
+
+  const type = tournament.tournamentType;
+  const row = parseSessionRow(
+    type,
+    String(formData.get(type === "multi_day" ? "sessionDate" : "sessionWeekday") ?? "").trim(),
+    String(formData.get("sessionStart") ?? "").trim(),
+    String(formData.get("sessionEnd") ?? "").trim(),
+  );
+  if ("error" in row) return { error: row.error };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("playing_sessions").insert({
+    tournament_id: tournamentId,
+    session_date: row.sessionDate,
+    weekday: row.weekday,
+    start_time: row.startTime,
+    end_time: row.endTime,
+  });
+  if (error) {
+    return { error: error.code === "23505" ? "That day is already in the schedule." : error.message };
+  }
+
+  if (type === "multi_day") await syncMultiDayRange(tournamentId);
+  redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+}
+
+export async function deletePlayingSession(
+  sessionId: string,
+  tournamentId: string,
+  orgSlug: string,
+  tournamentSlug: string,
+) {
+  const supabase = await createClient();
+  await supabase.from("playing_sessions").delete().eq("id", sessionId).eq("tournament_id", tournamentId);
+  const tournament = await getTournamentBySlug(orgSlug, tournamentSlug);
+  if (tournament?.tournamentType === "multi_day") await syncMultiDayRange(tournamentId);
+  redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
+}
+
+// A multi-day tournament's starts_at/ends_at are derived from its playing
+// days (see parsePlayingSessions), so keep them in step after an edit —
+// discovery listings and the public page read these columns.
+async function syncMultiDayRange(tournamentId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("playing_sessions")
+    .select("session_date")
+    .eq("tournament_id", tournamentId)
+    .not("session_date", "is", null)
+    .order("session_date", { ascending: true });
+  const dates = (data ?? []).map((d) => d.session_date as string);
+  if (dates.length === 0) return;
+  await supabase
+    .from("tournaments")
+    .update({ starts_at: dates[0], ends_at: dates[dates.length - 1] })
+    .eq("id", tournamentId);
 }
 
 const MAX_TEST_TEAMS = 128;

@@ -7,6 +7,8 @@ import {
   type CreateTournamentFormState,
 } from "../../actions";
 import type { TournamentTemplate } from "@/lib/tournaments";
+import type { TournamentType } from "@/lib/playing-sessions";
+import { SessionsFieldset } from "./sessions-fieldset";
 
 const initialState: CreateTournamentFormState = { error: null };
 
@@ -81,9 +83,11 @@ function applyDraft(form: HTMLFormElement, draft: Record<string, string>) {
 export function NewTournamentForm({
   orgSlug,
   templates,
+  tournamentType,
 }: {
   orgSlug: string;
   templates: TournamentTemplate[];
+  tournamentType: TournamentType;
 }) {
   const boundAction = createTournament.bind(null, orgSlug);
   const [state, formAction, pending] = useActionState(
@@ -133,6 +137,7 @@ export function NewTournamentForm({
       onChange={(e) => writeDraft(orgSlug, e.currentTarget)}
       className="flex flex-col gap-5"
     >
+      <input type="hidden" name="tournamentType" value={tournamentType} />
       {templates.length > 0 && (
         <label className="flex flex-col gap-1 text-sm">
           Copy settings from an existing tournament
@@ -224,24 +229,30 @@ export function NewTournamentForm({
         <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">
           Dates &amp; venue
         </legend>
-        <div className="flex gap-3">
-          <label className="flex flex-1 flex-col gap-1 text-sm">
-            Starts
-            <input
-              name="startsAt"
-              type="date"
-              className="rounded border border-zinc-300 px-3 py-2"
-            />
-          </label>
-          <label className="flex flex-1 flex-col gap-1 text-sm">
-            Ends
-            <input
-              name="endsAt"
-              type="date"
-              className="rounded border border-zinc-300 px-3 py-2"
-            />
-          </label>
-        </div>
+        {/* Multi-day tournaments take their start/end from the playing
+            days listed below, so there's nothing to enter here. */}
+        {tournamentType !== "multi_day" && (
+          <div className="flex gap-3">
+            <label className="flex flex-1 flex-col gap-1 text-sm">
+              {tournamentType === "weekly" ? "Season starts" : "Starts"}
+              <input
+                name="startsAt"
+                type="date"
+                required={tournamentType === "weekly"}
+                className="rounded border border-zinc-300 px-3 py-2"
+              />
+            </label>
+            <label className="flex flex-1 flex-col gap-1 text-sm">
+              {tournamentType === "weekly" ? "Season ends" : "Ends"}
+              <input
+                name="endsAt"
+                type="date"
+                required={tournamentType === "weekly"}
+                className="rounded border border-zinc-300 px-3 py-2"
+              />
+            </label>
+          </div>
+        )}
         <label className="flex flex-col gap-1 text-sm">
           Venue name
           <input
@@ -259,6 +270,10 @@ export function NewTournamentForm({
           />
         </label>
       </fieldset>
+
+      {tournamentType !== "single_day" && (
+        <SessionsFieldset orgSlug={orgSlug} tournamentType={tournamentType} />
+      )}
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">
