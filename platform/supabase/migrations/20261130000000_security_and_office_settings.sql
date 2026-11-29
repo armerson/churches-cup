@@ -17,6 +17,7 @@ grant usage on schema private to anon, authenticated;
 -- A private per-install salt produces opaque scorer keys so equally named
 -- juniors remain separate in the chart without returning stored surnames.
 create table private.scorer_redaction_key (singleton boolean primary key default true check(singleton), secret uuid not null default gen_random_uuid());
+alter table private.scorer_redaction_key enable row level security;
 insert into private.scorer_redaction_key(singleton) values (true);
 revoke all on private.scorer_redaction_key from public, anon, authenticated, service_role;
 

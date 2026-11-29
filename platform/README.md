@@ -223,6 +223,9 @@ manager and office-admin role tests (`tests/sql/privacy-and-office.sql`);
 TypeScript, lint, production build; populated screen rendering and browser
 language-switch/mobile-layout checks. Run the SQL test only against a disposable
 Postgres database whose name contains `test`; it rolls back its fixtures.
+Live post-deploy checks confirmed raw scorer-column denial, the protected RPC,
+all four language pages, and notification-preference saving after a reload
+(original user choices restored).
 Real cross-border charges, new bank onboarding and live fixture writes were
 not performed. Office defaults do not replace Stripe’s country-specific
 verification or guarantee payout eligibility.
