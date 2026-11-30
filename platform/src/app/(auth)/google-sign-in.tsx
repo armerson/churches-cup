@@ -3,10 +3,11 @@ import { Text } from "@/components/language-provider";
 import { useActionState } from "react";
 import { signInWithGoogle, type AuthActionState } from "./actions";
 const initialState: AuthActionState = { error: null };
-export function GoogleSignIn() {
+export function GoogleSignIn({ next }: { next?: string | null }) {
     const [state, action, pending] = useActionState(signInWithGoogle, initialState);
     return (<div className="google-sign-in">
       <form action={action}>
+        {next && <input type="hidden" name="next" value={next}/>}
         <button type="submit" className="button secondary google-sign-in-button" disabled={pending}>
           <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
             <path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36Z"/>

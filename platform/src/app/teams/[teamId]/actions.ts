@@ -70,3 +70,21 @@ export async function createOrRegenerateInviteAction(teamId: string) {
   await supabase.from("team_invite_links").upsert({ team_id: teamId, token });
   redirect(`/teams/${teamId}`);
 }
+
+// approve_team_supporters() (SECURITY DEFINER, 20261130130000) re-checks
+// manages_team(); there is no UPDATE grant on team_supporters, so this
+// is the only way a request becomes approved. userId null approves all.
+export async function approveSupporterAction(teamId: string, userId: string | null) {
+  const supabase = await createClient();
+  await supabase.rpc("approve_team_supporters", { p_team_id: teamId, p_user_id: userId });
+  redirect(`/teams/${teamId}`);
+}
+
+// Declining a request and removing an approved supporter are the same
+// delete, allowed by "team managers remove their team's supporters".
+// They can ask again through the link, which starts a new request.
+export async function removeSupporterAction(teamId: string, userId: string) {
+  const supabase = await createClient();
+  await supabase.from("team_supporters").delete().eq("team_id", teamId).eq("user_id", userId);
+  redirect(`/teams/${teamId}`);
+}

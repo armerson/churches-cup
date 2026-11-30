@@ -885,5 +885,20 @@
   "deposit to hold your place": "depozitë për të rezervuar vendin",
   "The deposit is non-refundable and is paid online when you register.": "Depozita është e pakthyeshme dhe paguhet online kur regjistroheni.",
   "{0} deposit": "{0} depozitë",
-  "Français": "Français"
+  "Français": "Français",
+  "You're already part of {0}’s community.": "Tashmë je pjesë e komunitetit të {0}.",
+  "Your request to join {0}’s community has been sent. The team manager will approve it, and then the team’s posts appear in your Community feed.": "Kërkesa jote për t'u bashkuar me komunitetin e {0} u dërgua. Pasi menaxheri i ekipit ta miratojë, postimet e ekipit do të shfaqen te Komuniteti yt.",
+  "Ask to join {0}’s community": "Kërko të bashkohesh me komunitetin e {0}",
+  "The team manager approves each request.": "Menaxheri i ekipit miraton çdo kërkesë.",
+  "Sign in to join": "Hyr për t'u bashkuar",
+  "You’ll come straight back here afterwards. The team manager approves each request.": "Më pas do të kthehesh direkt këtu. Menaxheri i ekipit miraton çdo kërkesë.",
+  "Share this link with players, parents and supporters who aren't registered managers. You approve each person before they join this team's community (announcements, photos, team updates). They get no squad or schedule editing rights.": "Ndaje këtë lidhje me lojtarë, prindër dhe mbështetës që nuk janë menaxherë të regjistruar. Ti miraton çdo person para se të bashkohet me komunitetin e ekipit (njoftime, foto, lajme të ekipit). Ata nuk marrin të drejta për të ndryshuar skuadrën apo orarin.",
+  "Waiting for approval ({0})": "Në pritje të miratimit ({0})",
+  "Approve all": "Mirato të gjitha",
+  "Supporters ({0})": "Mbështetës ({0})",
+  "No supporters yet.": "Ende nuk ka mbështetës.",
+  "Unnamed supporter": "Mbështetës pa emër",
+  "Decline": "Refuzo",
+  "Remove this supporter from the team's community? They can ask to join again with the invite link.": "Ta heqësh këtë mbështetës nga komuniteti i ekipit? Mund të kërkojë sërish me lidhjen e ftesës.",
+  "Shown on the public tournament page and in Community, with a notification to registered teams. Deleting one removes it from both.": "Shfaqet në faqen publike të turneut dhe te Komuniteti, me njoftim për ekipet e regjistruara. Fshirja e heq nga të dyja."
 }

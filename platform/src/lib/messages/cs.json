@@ -885,5 +885,20 @@
   "deposit to hold your place": "záloha na rezervaci místa",
   "The deposit is non-refundable and is paid online when you register.": "Záloha je nevratná a platí se online při registraci.",
   "{0} deposit": "Záloha {0}",
-  "Français": "Français"
+  "Français": "Français",
+  "You're already part of {0}’s community.": "Už jste součástí komunity týmu {0}.",
+  "Your request to join {0}’s community has been sent. The team manager will approve it, and then the team’s posts appear in your Community feed.": "Vaše žádost o připojení ke komunitě týmu {0} byla odeslána. Jakmile ji vedoucí týmu schválí, příspěvky týmu se zobrazí ve vaší Komunitě.",
+  "Ask to join {0}’s community": "Požádat o připojení ke komunitě týmu {0}",
+  "The team manager approves each request.": "Každou žádost schvaluje vedoucí týmu.",
+  "Sign in to join": "Přihlaste se a připojte se",
+  "You’ll come straight back here afterwards. The team manager approves each request.": "Poté se vrátíte přímo sem. Každou žádost schvaluje vedoucí týmu.",
+  "Share this link with players, parents and supporters who aren't registered managers. You approve each person before they join this team's community (announcements, photos, team updates). They get no squad or schedule editing rights.": "Sdílejte tento odkaz s hráči, rodiči a fanoušky, kteří nejsou registrovanými vedoucími. Každého schválíte dřív, než se připojí ke komunitě týmu (oznámení, fotky, novinky týmu). Nezískají právo upravovat soupisku ani rozpis.",
+  "Waiting for approval ({0})": "Čeká na schválení ({0})",
+  "Approve all": "Schválit vše",
+  "Supporters ({0})": "Fanoušci ({0})",
+  "No supporters yet.": "Zatím žádní fanoušci.",
+  "Unnamed supporter": "Fanoušek bez jména",
+  "Decline": "Odmítnout",
+  "Remove this supporter from the team's community? They can ask to join again with the invite link.": "Odebrat tohoto fanouška z komunity týmu? Může znovu požádat přes pozvánku.",
+  "Shown on the public tournament page and in Community, with a notification to registered teams. Deleting one removes it from both.": "Zobrazí se na veřejné stránce turnaje a v Komunitě a přihlášené týmy dostanou oznámení. Smazáním se odstraní z obou míst."
 }

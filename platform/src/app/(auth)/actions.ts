@@ -1,11 +1,31 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { AUTH_NEXT_COOKIE, safeNextPath } from "@/lib/safe-next";
 
 export type AuthActionState = { error: string | null };
 
-export async function signInWithGoogle(): Promise<AuthActionState> {
+// Google sign-in and email confirmation leave the site and come back
+// through /auth/callback or /auth/confirm, so the return path travels in
+// a short-lived cookie rather than the provider's redirect URL (which
+// Supabase checks against its allow-list). Same browser only: a
+// confirmation link opened elsewhere just lands on the home page.
+async function rememberNext(formData: FormData | undefined) {
+  const next = safeNextPath(formData?.get("next"));
+  const store = await cookies();
+  if (next) {
+    store.set(AUTH_NEXT_COOKIE, next, { httpOnly: true, sameSite: "lax", secure: true, path: "/", maxAge: 60 * 60 });
+  } else {
+    store.delete(AUTH_NEXT_COOKIE);
+  }
+}
+
+export async function signInWithGoogle(
+  _prevState?: AuthActionState,
+  formData?: FormData,
+): Promise<AuthActionState> {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
   if (!siteUrl) {
     return { error: "Google sign-in is temporarily unavailable. Please use email and password." };
@@ -25,6 +45,7 @@ export async function signInWithGoogle(): Promise<AuthActionState> {
     return { error: "Google sign-in is temporarily unavailable. Please try again or use email and password." };
   }
 
+  await rememberNext(formData);
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
@@ -68,6 +89,7 @@ export async function signUp(
     return { error: error.message };
   }
 
+  await rememberNext(formData);
   redirect("/sign-up/check-email");
 }
 
@@ -106,7 +128,7 @@ export async function signIn(
     return { error: "Sign-in is temporarily unavailable. Please try again shortly." };
   }
 
-  redirect("/");
+  redirect(safeNextPath(formData.get("next")) ?? "/");
 }
 
 export async function signOut() {

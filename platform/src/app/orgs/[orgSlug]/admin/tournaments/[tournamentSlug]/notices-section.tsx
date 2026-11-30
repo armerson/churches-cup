@@ -16,6 +16,7 @@ export function NoticesSection({ tournamentId, orgSlug, tournamentSlug, notices,
     const [state, formAction, pending] = useActionState(boundPost, initialState);
     return (<section className="admin-section">
       <h2 className="font-medium"><Text>{"Announcements"}</Text></h2>
+      <p className="text-xs text-zinc-500"><Text>{"Shown on the public tournament page and in Community, with a notification to registered teams. Deleting one removes it from both."}</Text></p>
       <ul className="flex flex-col gap-1 text-sm">
         {notices.map((n) => {
             const boundDelete = deleteNotice.bind(null, n.id, orgSlug, tournamentSlug);

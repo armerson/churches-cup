@@ -1425,15 +1425,17 @@ export async function postNotice(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const { error } = await supabase
+  const { data: notice, error } = await supabase
     .from("notices")
     .insert({
       tournament_id: tournamentId,
       message,
       created_by: user?.id ?? null,
-    });
-  if (error) {
-    return { error: error.message };
+    })
+    .select("id")
+    .single();
+  if (error || !notice) {
+    return { error: error?.message ?? "The announcement couldn't be posted." };
   }
 
   // Best-effort push to everyone with a stake in this tournament (team
@@ -1469,9 +1471,14 @@ export async function postNotice(
   // already reached this tournament's audience, and sending another via
   // getOrgAudienceUserIds would just double-notify the same people for
   // one admin action.
+  //
+  // The post's id is stored on the notice (notices.post_id,
+  // 20261130130000) so the two are deleted together: deleting the
+  // notice removes the post (trigger), deleting the post from Community
+  // removes the notice (FK cascade).
   const orgId = await getOrgIdBySlug(orgSlug);
   if (orgId) {
-    await supabase.rpc("create_post", {
+    const { data: postId } = await supabase.rpc("create_post", {
       p_org_id: orgId,
       p_post_type: "tournament_update",
       p_title: null,
@@ -1482,11 +1489,15 @@ export async function postNotice(
       p_poll_question: null,
       p_poll_options: null,
     });
+    if (postId) await supabase.from("notices").update({ post_id: postId }).eq("id", notice.id);
   }
 
   redirect(`/orgs/${orgSlug}/admin/tournaments/${tournamentSlug}`);
 }
 
+// Also removes the notice's mirrored Community post — done in the
+// database by notices_delete_mirrored_post (20261130130000), so it
+// holds however the notice is deleted, including with its tournament.
 export async function deleteNotice(
   noticeId: string,
   orgSlug: string,

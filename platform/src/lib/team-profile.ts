@@ -138,7 +138,9 @@ export async function getTeamHistory(teamId: string): Promise<TeamHistoryEntry[]
   return entries;
 }
 
-export type InvitePreview = { teamId: string; teamName: string; alreadyJoined: boolean };
+// "none" = signed out or not yet asked; "pending" = waiting for the
+// team manager's approval; "approved" = in the team's community.
+export type InvitePreview = { teamId: string; teamName: string; signedIn: boolean; membership: "none" | "pending" | "approved" };
 
 // Public — resolves a token from an /invite/[token] URL via
 // get_team_by_invite_token() (SECURITY DEFINER; team_invite_links
@@ -153,32 +155,46 @@ export async function getInvitePreview(token: string): Promise<InvitePreview | n
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  let alreadyJoined = false;
+  let membership: InvitePreview["membership"] = "none";
   if (user) {
     const { data: existing } = await supabase
       .from("team_supporters")
-      .select("team_id")
+      .select("status")
       .eq("team_id", row.team_id)
       .eq("user_id", user.id)
       .maybeSingle();
-    alreadyJoined = existing != null;
+    if (existing) membership = existing.status === "pending" ? "pending" : "approved";
   }
 
-  return { teamId: row.team_id, teamName: row.team_name, alreadyJoined };
+  return { teamId: row.team_id, teamName: row.team_name, signedIn: !!user, membership };
 }
 
-export type TeamInvite = { token: string; supporterCount: number };
+export type TeamSupporter = { userId: string; name: string | null; status: "pending" | "approved"; joinedAt: string };
+export type TeamInvite = { token: string | null; supporters: TeamSupporter[] };
 
 // Manager-only (team_invite_links' RLS already restricts reads to
 // manages_team(), and team_supporters' own "team managers view their
-// own team's supporters" policy does the same for the count) — null if
-// this team's manager has never generated a link yet.
-export async function getTeamInvite(teamId: string): Promise<TeamInvite | null> {
+// own team's supporters" policy does the same for the list). token is
+// null if this team's manager has never generated a link yet. Names
+// come from profiles, which are publicly readable.
+export async function getTeamInvite(teamId: string): Promise<TeamInvite> {
   const supabase = await createClient();
-  const [{ data: link }, { count }] = await Promise.all([
+  const [{ data: link }, { data: rows }] = await Promise.all([
     supabase.from("team_invite_links").select("token").eq("team_id", teamId).maybeSingle(),
-    supabase.from("team_supporters").select("*", { count: "exact", head: true }).eq("team_id", teamId),
+    supabase.from("team_supporters").select("user_id, status, joined_at").eq("team_id", teamId).order("joined_at"),
   ]);
-  if (!link) return null;
-  return { token: link.token, supporterCount: count ?? 0 };
+  const ids = (rows ?? []).map((r) => r.user_id as string);
+  const { data: profiles } = ids.length
+    ? await supabase.from("profiles").select("id, full_name").in("id", ids)
+    : { data: [] as { id: string; full_name: string | null }[] };
+  const names = new Map((profiles ?? []).map((p) => [p.id as string, (p.full_name as string | null) ?? null]));
+  return {
+    token: link?.token ?? null,
+    supporters: (rows ?? []).map((r) => ({
+      userId: r.user_id as string,
+      name: names.get(r.user_id as string) || null,
+      status: r.status === "pending" ? "pending" : "approved",
+      joinedAt: r.joined_at as string,
+    })),
+  };
 }

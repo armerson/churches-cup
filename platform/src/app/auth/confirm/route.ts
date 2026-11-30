@@ -1,7 +1,9 @@
 import { type EmailOtpType } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { type NextRequest } from "next/server";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { AUTH_NEXT_COOKIE, safeNextPath } from "@/lib/safe-next";
 
 // Support both custom token-hash email templates and standard PKCE links.
 export async function GET(request: NextRequest) {
@@ -9,10 +11,13 @@ export async function GET(request: NextRequest) {
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
   const code = searchParams.get("code");
-  // Restrict the destination to the two flows handled here.
-  const next = type === "recovery" || searchParams.get("next") === "/reset-password"
-    ? "/reset-password"
-    : "/";
+  // A sign-up started from an invite link returns there (same browser
+  // only — the path is in a cookie set by signUp, re-validated here).
+  const isRecovery = type === "recovery" || searchParams.get("next") === "/reset-password";
+  const store = await cookies();
+  const saved = isRecovery ? null : safeNextPath(store.get(AUTH_NEXT_COOKIE)?.value);
+  if (saved) store.delete(AUTH_NEXT_COOKIE);
+  const next = isRecovery ? "/reset-password" : saved ?? "/";
 
   if (code) {
     const supabase = await createClient();
@@ -31,7 +36,7 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  redirect(next === "/reset-password"
+  redirect(isRecovery
     ? "/reset-password?error=invalid-link"
     : "/sign-in?error=confirmation-failed");
 }

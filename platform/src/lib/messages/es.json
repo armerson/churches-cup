@@ -885,5 +885,20 @@
   "deposit to hold your place": "de depósito para reservar tu plaza",
   "The deposit is non-refundable and is paid online when you register.": "El depósito no es reembolsable y se paga en línea al inscribirte.",
   "{0} deposit": "{0} de depósito",
-  "Français": "Français"
+  "Français": "Français",
+  "You're already part of {0}’s community.": "Ya formas parte de la comunidad de {0}.",
+  "Your request to join {0}’s community has been sent. The team manager will approve it, and then the team’s posts appear in your Community feed.": "Se ha enviado tu solicitud para unirte a la comunidad de {0}. Cuando el responsable del equipo la apruebe, sus publicaciones aparecerán en tu sección Comunidad.",
+  "Ask to join {0}’s community": "Pedir unirse a la comunidad de {0}",
+  "The team manager approves each request.": "El responsable del equipo aprueba cada solicitud.",
+  "Sign in to join": "Inicia sesión para unirte",
+  "You’ll come straight back here afterwards. The team manager approves each request.": "Después volverás directamente aquí. El responsable del equipo aprueba cada solicitud.",
+  "Share this link with players, parents and supporters who aren't registered managers. You approve each person before they join this team's community (announcements, photos, team updates). They get no squad or schedule editing rights.": "Comparte este enlace con jugadores, padres y aficionados que no sean responsables registrados. Apruebas a cada persona antes de que se una a la comunidad del equipo (anuncios, fotos, novedades). No obtienen permisos para editar la plantilla ni el calendario.",
+  "Waiting for approval ({0})": "Pendientes de aprobación ({0})",
+  "Approve all": "Aprobar todas",
+  "Supporters ({0})": "Aficionados ({0})",
+  "No supporters yet.": "Todavía no hay aficionados.",
+  "Unnamed supporter": "Aficionado sin nombre",
+  "Decline": "Rechazar",
+  "Remove this supporter from the team's community? They can ask to join again with the invite link.": "¿Quitar a este aficionado de la comunidad del equipo? Podrá volver a solicitarlo con el enlace de invitación.",
+  "Shown on the public tournament page and in Community, with a notification to registered teams. Deleting one removes it from both.": "Se muestra en la página pública del torneo y en Comunidad, con una notificación a los equipos inscritos. Al borrarlo se quita de ambos sitios."
 }

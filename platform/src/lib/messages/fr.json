@@ -885,5 +885,20 @@
   "Round-robin matches only. Knockouts are additional. Final dates depend on pitches and playing sessions.": "Matchs de poule uniquement. Les matchs à élimination s’ajoutent. Les dates définitives dépendent des terrains et des créneaux de jeu.",
   "Confirm structure & generate fixtures": "Confirmer la structure et générer les matchs",
   "Choose a competition structure after reviewing the confirmed teams.": "Choisissez une structure de compétition après avoir vérifié les équipes confirmées.",
-  "Fixtures were generated, but the structure could not be confirmed. Refresh the organiser page before continuing.": "Les matchs ont été générés, mais la structure n’a pas pu être confirmée. Actualisez la page organisateur avant de continuer."
+  "Fixtures were generated, but the structure could not be confirmed. Refresh the organiser page before continuing.": "Les matchs ont été générés, mais la structure n’a pas pu être confirmée. Actualisez la page organisateur avant de continuer.",
+  "You're already part of {0}’s community.": "Vous faites déjà partie de la communauté de {0}.",
+  "Your request to join {0}’s community has been sent. The team manager will approve it, and then the team’s posts appear in your Community feed.": "Votre demande pour rejoindre la communauté de {0} a été envoyée. Une fois approuvée par le responsable de l’équipe, ses publications apparaîtront dans votre fil Communauté.",
+  "Ask to join {0}’s community": "Demander à rejoindre la communauté de {0}",
+  "The team manager approves each request.": "Le responsable de l’équipe approuve chaque demande.",
+  "Sign in to join": "Se connecter pour rejoindre",
+  "You’ll come straight back here afterwards. The team manager approves each request.": "Vous reviendrez directement ici ensuite. Le responsable de l’équipe approuve chaque demande.",
+  "Share this link with players, parents and supporters who aren't registered managers. You approve each person before they join this team's community (announcements, photos, team updates). They get no squad or schedule editing rights.": "Partagez ce lien avec les joueurs, parents et supporters qui ne sont pas responsables inscrits. Vous approuvez chaque personne avant qu’elle rejoigne la communauté de l’équipe (annonces, photos, actualités). Elle n’obtient aucun droit de modifier l’effectif ou le calendrier.",
+  "Waiting for approval ({0})": "En attente d’approbation ({0})",
+  "Approve all": "Tout approuver",
+  "Supporters ({0})": "Supporters ({0})",
+  "No supporters yet.": "Pas encore de supporters.",
+  "Unnamed supporter": "Supporter sans nom",
+  "Decline": "Refuser",
+  "Remove this supporter from the team's community? They can ask to join again with the invite link.": "Retirer ce supporter de la communauté de l’équipe ? Il pourra redemander avec le lien d’invitation.",
+  "Shown on the public tournament page and in Community, with a notification to registered teams. Deleting one removes it from both.": "Affichée sur la page publique du tournoi et dans Communauté, avec une notification aux équipes inscrites. La supprimer la retire des deux."
 }

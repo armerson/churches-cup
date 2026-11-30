@@ -799,12 +799,9 @@ anyone-can-join:
   link with a clear error, and the full join → see-own-row →
   manager-sees-supporter → leave → participation-revoked lifecycle)
   passed cleanly on the first real run against the local harness.
-- **Known limitation, not fixed this slice**: clicking "Join" while
-  signed out redirects to `/sign-in` and loses the invite link's
-  context — there's no redirect-back-after-auth plumbing in this app
-  yet. The landing page tells a signed-out visitor to sign in/up and
-  then revisit the same (durable) link, which works, just isn't
-  seamless.
+- **Closed later (consolidation phase)**: joining now needs the
+  manager's approval, and the invite link survives sign-in — see
+  "Supporter approval, invite links through sign-in" below.
 
 # Security model — read this before touching auth or payments
 
@@ -1363,8 +1360,8 @@ need to re-litigate them):
 
 Slices closed so far this phase: junior scorer display + the
 suppression-bypass RLS fix, post deletion + photo storage cleanup
-(above). Still to come: notices/posts deletion sync, invite-link
-redirect-through-sign-in, team-supporter approval/revocation, the
+(above), and notice/post deletion sync, invite links through sign-in
+and supporter approval (below). Still to come: the
 personalised feed, and a real-browser/mobile/registration/payment/
 multi-tenant testing pass (this sandbox has Playwright + a pre-
 installed Chromium available, finally closing the "never exercised
@@ -1452,3 +1449,58 @@ for a French audience. Watch for UI phrases split across two `<Text>`
 pieces (e.g. the home hero "More than" / "a match."): translate them
 so they read naturally when joined, since French elision and word
 order don't always survive a literal split.
+
+## Notice/post deletion sync, supporter approval, invite links through sign-in
+
+`20261130130000_notice_post_sync_supporter_approval.sql`:
+
+- **Notices and their mirrored post are deleted together.**
+  `notices.post_id` (unique) points at the `tournament_update` post
+  `postNotice()` creates; `postNotice` stores it straight after
+  `create_post()`. Deleting the post (Community, by its author or an org
+  moderator) cascades to the notice through the FK; deleting the notice
+  (admin page, or with its tournament) removes the post through the
+  `notices_delete_mirrored_post` trigger (SECURITY DEFINER). A
+  `notices_check_post_link` trigger only allows linking to the same
+  tournament's `tournament_update` post — without it an admin could
+  point a notice at someone else's post and have the trigger delete it.
+  Notices posted before this were backfilled by matching tournament,
+  body and a 2-minute window, one-to-one matches only. Soft removal
+  (`moderate_post` → removed) still leaves the notice alone.
+- **Supporters need the team manager's approval.**
+  `team_supporters.status` (`pending` | `approved`; existing rows stay
+  approved), `approved_at`, `approved_by`. `join_team_via_invite()` now
+  inserts `pending`; `is_org_participant()` only counts `approved`.
+  Approval is only via `approve_team_supporters(team, user | null)`
+  (null = approve all), which re-checks `manages_team()` — there is no
+  UPDATE grant, so nobody approves themselves. A new delete policy lets
+  managers decline or remove a supporter; someone removed can ask again
+  and is pending again. The team page's "Invite supporters" card lists
+  requests (Approve / Approve all / Decline) and supporters (Remove).
+- **Invite links survive sign-in.** `lib/safe-next.ts`'s
+  `safeNextPath()` accepts only a same-site path (no `//host`,
+  backslashes, control characters or auth pages) and is the only way a
+  `?next=` value is ever used. Password sign-in redirects to it
+  directly; Google sign-in and email sign-up store it in a 1-hour
+  httpOnly `auth_next` cookie (Supabase's redirect allow-list would
+  reject a query string on the callback), which `/auth/callback` and
+  `/auth/confirm` re-validate and clear. An email confirmation opened
+  in another browser lands on the home page. The invite page shows
+  "Sign in to join" / "Create an account" with the return path, then
+  "Ask to join", then "waiting for approval".
+
+**Verified locally** (fresh DB with all earlier migrations, seeded,
+then this one applied): backfill linked the old notice; deleting a
+notice removed its post and not an unrelated announcement; deleting
+the mirrored post removed the notice; deleting a tournament removed its
+mirrored posts; a cross-tournament link was rejected; an admin of
+another org deleted nothing. A new supporter is pending and not a
+participant; can't approve themselves (function error) or update the
+row (permission denied); the manager approves (participant), an
+outsider can't remove them, the manager can (no longer a participant);
+rejoining is pending again; supporters can still leave. Tests:
+`tests/safe-next.test.mjs` and the return-path cases in
+`tests/google-auth.test.mjs`. Live: sign-in/sign-up carry a valid
+`next` and drop an off-site one. **Not exercised signed in yet** — the
+join/approve round trip needs a test account.
+
